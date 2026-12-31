@@ -25,7 +25,9 @@ if [ -x /usr/lib/carbon/net ] && [ -e /etc/carbon/protected ];then
  if nft list table inet carbon >/dev/null 2>&1;then nft delete table inet carbon;fi
 fi
 if [ -f success ];then
- if [ "$(uci -q get firewall.carbon.path || :)" = /usr/lib/carbon/firewall ];then
+ if sha256sum -c installed-firewall.sha256 >/dev/null 2>&1;then
+  cp -p firewall /etc/config/firewall
+ elif [ "$(uci -q get firewall.carbon.path || :)" = /usr/lib/carbon/firewall ];then
   uci delete firewall.carbon
   uci commit firewall
  fi
@@ -33,6 +35,10 @@ else
  uci -q revert firewall || :
  uci -q revert upgrade || :
  cp -p firewall /etc/config/firewall
+fi
+if [ -f netifyd ];then
+ uci -q revert netifyd || :
+ cp -p netifyd /etc/config/netifyd
 fi
 cp -p upgrade /etc/config/upgrade
 # The personalization plugin rotates its public script name on each save.
@@ -57,6 +63,7 @@ if [ -d /usr/lib/carbon ];then mv /usr/lib/carbon "$R/app-removed";fi
 nginx -t
 nginx -s reload
 if [ -e dpi-was-active ];then /etc/init.d/gl_dpi start >/dev/null 2>&1 || :;fi
+if [ -e netify-was-active ];then /etc/init.d/netifyd start >/dev/null 2>&1 || :;fi
 touch restored
 sync
 echo '已还原管理入口和原厂联网。回退副本留在 /etc/glrouter-restore，请妥善保护。'

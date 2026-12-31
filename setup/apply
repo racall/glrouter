@@ -19,6 +19,12 @@ cmp -s /www/gl_home.html /rom/www/gl_home.html
 cmp -s "$H" "/rom$H"
 test -z "$(uci changes)"
 echo '保存原厂文件和服务启动状态…'
+if [ -f /etc/config/netifyd ];then
+ test -x /etc/init.d/netifyd
+ test "$(uci -q get 'netifyd.@netifyd[0]')" = netifyd
+ if uci -q get 'netifyd.@netifyd[1]' >/dev/null;then echo '检测到多个 DPI 实例，停止安装。';exit 1;fi
+elif pidof netifyd >/dev/null;then exit 1
+fi
 mkdir "$R"
 cp -p /etc/config/firewall /etc/config/upgrade /www/gl_home.html "$R/"
 cp -p "$H" "$R/dpi"
@@ -26,11 +32,15 @@ cp created rollback "$R/"
 chmod 700 "$R/rollback"
 if [ -f "$C" ];then cp -p "$C" "$R/cloud-ui";fi
 : >"$R/enabled"
-for name in gl-cloud gl_dpi gl_dpi_flow_statistics parental_control tailscale zerotier;do
+for name in gl-cloud gl_dpi gl_dpi_flow_statistics parental_control netifyd tailscale zerotier;do
  if [ -x /etc/init.d/"$name" ] && /etc/init.d/"$name" enabled;then echo "$name" >>"$R/enabled";fi
 done
+if [ -f /etc/config/netifyd ];then
+ cp -p /etc/config/netifyd "$R/netifyd"
+ if pidof netifyd >/dev/null;then touch "$R/netify-was-active";fi
+fi
 if ps w|grep -q '[/]usr/bin/gl-dpi';then touch "$R/dpi-was-active";fi
-(cd "$R";sha256sum dpi firewall upgrade gl_home.html enabled created rollback >before.sha256;sha256sum -c before.sha256 >/dev/null)
+(cd "$R";sha256sum dpi firewall upgrade gl_home.html enabled created rollback >before.sha256;if [ -f netifyd ];then sha256sum netifyd >>before.sha256;fi;sha256sum -c before.sha256 >/dev/null)
 touch "$R/snapshot"
 sync
 trap 'trap - EXIT HUP INT TERM;echo "安装未完成，正在回退";sh "$R/rollback";exit 1' EXIT
@@ -71,6 +81,7 @@ uci set firewall.carbon.type=script
 uci set firewall.carbon.path=/usr/lib/carbon/firewall
 uci set firewall.carbon.reload=1
 uci commit firewall
+sha256sum /etc/config/firewall >"$R/installed-firewall.sha256"
 uci set upgrade.general.upgrade_enable=0
 uci set upgrade.general.auto_upgrade=0
 uci commit upgrade
@@ -79,6 +90,11 @@ while read -r name;do /etc/init.d/"$name" disable;done <"$R/enabled"
 if [ -f "$R/cloud-ui" ];then rm -f "$C";fi
 printf '#!/bin/sh\n# GLRouter: automatic DPI startup disabled.\n:\n' >"$H"
 if [ -f "$R/dpi-was-active" ];then /etc/init.d/gl_dpi stop;fi
+if [ -f "$R/netifyd" ];then
+ uci set 'netifyd.@netifyd[0].enabled=0'
+ uci commit netifyd
+ if pidof netifyd >/dev/null;then /etc/init.d/netifyd stop;fi
+fi
 put home.html /www/gl_home.html.glrouter-new 644
 mv /www/gl_home.html.glrouter-new /www/gl_home.html
 nginx -t
@@ -90,6 +106,8 @@ test -z "$(uci changes)"
 test "$(uci get upgrade.general.upgrade_enable)" = 0
 /etc/init.d/carbon-guard enabled
 test ! -e "$D/protected" && test ! -e "$D/enabled" || exit 1
+if [ -f "$R/netifyd" ];then test "$(uci -q get 'netifyd.@netifyd[0].enabled')" = 0;fi
+if pidof netifyd >/dev/null;then exit 1;fi
 test -f "$D/first-run"
 test -L "$D/saved.json"
 test -s /etc/glinjector/core.js

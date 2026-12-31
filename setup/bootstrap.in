@@ -1,11 +1,11 @@
 #!/bin/sh
-# GLRouter v1.0.0 — GL-MT3600BE 4.9.2 / CN only
+# GLRouter v1.0.1 — GL-MT3600BE 4.9.2 / CN only
 set -eu
 umask 077
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 fail(){ echo "停止安装。$*" >&2;exit 1; }
 test "$(id -u)" = 0 || fail "需要在路由器的 root SSH 终端执行。"
-echo 'GLRouter 1.0.0  ·  GL-MT3600BE  ·  4.9.2 CN'
+echo 'GLRouter 1.0.1  ·  GL-MT3600BE  ·  4.9.2 CN'
 echo '检查机型、固件和依赖…'
 test "$(cat /tmp/sysinfo/board_name)" = glinet,gl-mt3600be || fail "型号不匹配。"
 test "$(uname -m)" = aarch64 && test "$(uname -r)" = 5.4.281 && test "$(cat /etc/glversion)" = 4.9.2 || fail "仅支持已核验的 4.9.2 固件及内核。"
@@ -36,6 +36,10 @@ case "${1:-install}" in
   grep -q '/js/carbon.js?v=' /www/gl_home.html && grep -q '/js/glinjector-' /www/gl_home.html || fail '管理入口不完整。'
   test "$(uci -q get upgrade.general.auto_upgrade)" = 0 || fail '固件自动更新已打开。'
   /etc/init.d/carbon-guard enabled
+  if [ -f /etc/glrouter-restore/netifyd ];then
+   test "$(uci -q get 'netifyd.@netifyd[0].enabled')" = 0 || fail '检测到 DPI 采集已开启。'
+  fi
+  if pidof netifyd >/dev/null;then fail '检测到 netifyd 正在运行。';fi
   /usr/lib/carbon/rule-store resolve >/dev/null
   echo '管理入口、启动项和本地规则检查通过。'
   if [ -e /etc/carbon/pending ];then fail '代理切换未完成，请在核心管理中检查。'
@@ -78,8 +82,8 @@ W=$(mktemp -d /tmp/glrouter.XXXXXX)
 trap 'cd /;case "$W" in /tmp/glrouter.??????) rm -rf "$W";;esac' EXIT
 trap 'exit 1' INT TERM HUP
 cd "$W"
-echo '下载 GLRouter v1.0.0，校验插件、代理规则、面板和核心…'
-(ulimit -f 8192;curl -q -4 -fSL --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 150 --max-filesize 4194304 --retry 2 --progress-bar https://github.com/racall/glrouter/releases/download/v1.0.0/carbon.tar.gz -o bundle)
+echo '下载 GLRouter v1.0.1，校验插件、代理规则、面板和核心…'
+(ulimit -f 8192;curl -q -4 -fSL --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 150 --max-filesize 4194304 --retry 2 --progress-bar https://github.com/racall/glrouter/releases/download/v1.0.1/carbon.tar.gz -o bundle)
 echo '@BUNDLE@  bundle' |sha256sum -c - || fail "定制包摘要不符。"
 busybox tar -xzf bundle
 sh prepare

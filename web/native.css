@@ -569,3 +569,68 @@
     margin-right: 0 !important;
   }
 }
+
+/* Stack the personalization preview below its form when the two no longer fit. */
+@media (max-width: 1120px) {
+  .cb-live .router-view .preview-form {
+    display: block !important;
+  }
+  .cb-live .router-view .preview-form > .form {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  .cb-live .router-view .preview-form > .preview-wrapper {
+    display: flex;
+    justify-content: center;
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 18px 0 !important;
+    overflow: visible !important;
+  }
+  .cb-live .router-view .preview-form > .preview-wrapper > .preview {
+    position: relative !important;
+    top: auto !important;
+    flex: none;
+  }
+}
+@media (max-width: 520px) {
+  .cb-live .router-view .preview-form > .form > ul > li:not(.title-li) {
+    display: flex !important;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 10px 8px !important;
+    height: auto !important;
+  }
+  .cb-live .router-view .preview-form > .form > ul > li:not(.title-li) > div:first-child {
+    flex: 1 0 84px !important;
+    margin-right: 0 !important;
+  }
+  .cb-live .router-view .preview-form > .form > ul > li:not(.title-li) > div:nth-child(2) {
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    margin-left: auto;
+  }
+}
+@media (max-width: 460px) {
+  .cb-live .router-view .preview-form > .preview-wrapper > .preview { zoom: .76; }
+}
+@media (max-width: 365px) {
+  .cb-live .router-view .preview-form > .preview-wrapper > .preview { zoom: .62; }
+}
+/* Keep all four navigation actions reachable inside the original table. */
+.cb-live .router-view .plugin-wrapper .el-tab-pane > div:has(> table.mt10 .table-fade-item) {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.cb-live .router-view .plugin-wrapper table.mt10:has(.table-fade-item) {
+  min-width: 680px;
+}
+.cb-live .router-view .plugin-wrapper table.mt10:has(.table-fade-item) :is(td, th):last-child {
+  width: 242px !important;
+  min-width: 242px !important;
+}
+.cb-live .router-view .plugin-wrapper .el-tab-pane > div:has(> table.mt10 .table-fade-item) > .gl-tips {
+  position: sticky;
+  left: 0;
+}

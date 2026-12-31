@@ -13,6 +13,7 @@ module.exports=async page=>{
  await page.goForward();await verify('edit')
  await page.reload();await verify('edit')
  await click('nodes');await verify('nodes')
+ await page.waitForFunction(()=>[...document.querySelectorAll('.aside-wrapper .el-menu-item')].some(x=>x.__vue__?.index==='wireless'))
  await page.evaluate(()=>[...document.querySelectorAll('.aside-wrapper .el-menu-item')].find(x=>x.__vue__?.index==='wireless').click())
  await page.waitForFunction(()=>location.hash==='#/wireless'&&!document.body.classList.contains('cb-custom'))
  await page.goBack();await verify('nodes')
