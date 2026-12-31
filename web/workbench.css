@@ -1,0 +1,300 @@
+/* The editor owns the remaining height. Only Monaco scrolls. */
+main.v2.editing {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  padding: 0 24px 16px;
+  overflow: hidden;
+  max-width: none;
+}
+main.v2.editing header {
+  flex: 0 0 70px;
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  padding: 0 4px;
+}
+main.v2.editing h1 {
+  font-size: 22px;
+}
+.editing #content {
+  flex: 1 1 0%;
+  min-height: 0;
+}
+.editing #msg:not(:empty) {
+  position: absolute;
+  top: 62px;
+  inset-inline: 20%;
+  z-index: 20;
+  text-align: center;
+  background: var(--bg);
+  box-shadow: var(--shade);
+  border: 1px solid var(--border);
+  pointer-events: none;
+}
+main.v2.editing .workbench {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0;
+  background: var(--code);
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  overflow: hidden;
+}
+.edit-bar,
+.edit-bottom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+  min-width: 0;
+  background: var(--paper);
+}
+.edit-bar {
+  height: 49px;
+  border-bottom: 1px solid var(--border);
+}
+.editing .edit-name {
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.editing .edit-name > .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--a);
+}
+.editing .edit-name h2 {
+  font:
+    600 14px/1.25 Menlo,
+    monospace;
+  letter-spacing: 0;
+  margin: 0;
+}
+.editing #edited {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.editing .mark {
+  background: var(--warn);
+}
+.editing .edit-tools {
+  margin-left: auto;
+  gap: 3px;
+}
+.editing .edit-tool {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  border-radius: 7px;
+  padding: 7px 9px;
+  white-space: nowrap;
+  color: var(--m);
+  font-size: 13px;
+  background: transparent;
+  border: 0;
+}
+.editing .edit-tool:hover,
+.editing .edit-tool[aria-pressed='true'] {
+  background: var(--sky);
+  color: var(--a2);
+}
+.editing .edit-tool:active {
+  background: var(--low);
+}
+.editing .edit-tool .icon {
+  width: 16px;
+  height: 16px;
+}
+.editing .edit-tool[data-do='help'] span {
+  display: none;
+}
+.editing .seg {
+  padding: 2px;
+  gap: 1px;
+  border-radius: 8px;
+}
+.editing .seg button {
+  font-size: 11px;
+  padding: 5px 8px;
+  line-height: 15px;
+  min-width: 0;
+  border-radius: 6px;
+}
+.editing .edit-surface {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.editing .edit-surface .codebox {
+  display: block;
+  position: absolute;
+  inset: 0;
+  resize: none;
+  overflow: auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  margin: 0;
+}
+.editing .edit-surface iframe.codebox {
+  padding: 0;
+}
+.editing .edit-surface .codebox[hidden] {
+  display: none;
+}
+.editing .edit-bottom {
+  height: 51px;
+  border-top: 1px solid var(--border);
+  gap: 9px;
+}
+.editing .edit-bottom .btn {
+  padding: 6px 12px;
+  font-size: 13px;
+  min-height: 32px;
+  white-space: nowrap;
+  border-radius: 8px;
+}
+.editing .edit-bottom .btn .icon {
+  height: 16px;
+  width: 16px;
+}
+.editing .cursor,
+.editing .fstatus {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  color: var(--m);
+}
+.editing .cursor {
+  font-family: Menlo, monospace;
+  margin-right: 9px;
+}
+.editing .fstatus {
+  margin-right: auto;
+}
+main.v2.editing .workbench.editor-full {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  border: none;
+  border-radius: 0;
+  height: 100dvh;
+  box-shadow: none;
+  background: var(--bg);
+}
+main.v2.editing .mask {
+  overflow: auto;
+  z-index: 5000;
+}
+@media (max-width: 1160px) {
+  .editing .edit-tool span {
+    display: none;
+  }
+  .editing .edit-tool {
+    padding: 8px;
+  }
+}
+@media (max-width: 1000px) {
+  main.v2.editing {
+    padding: 0 10px 8px;
+  }
+  main.v2.editing header {
+    flex-basis: 52px;
+  }
+  main.v2.editing h1 {
+    font-size: 18px;
+  }
+  .editing .edit-bar {
+    height: 44px;
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .editing .edit-bottom {
+    height: 46px;
+    padding-inline: 9px;
+  }
+  .editing .edit-bottom .btn {
+    padding: 6px 9px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 680px) {
+  .editing .cursor,
+  .editing .edit-name {
+    display: none;
+  }
+  .editing .edit-tools {
+    gap: 1px;
+  }
+  .editing .edit-tool {
+    padding: 7px;
+  }
+  .editing .seg button {
+    font-size: 11px;
+    padding: 5px;
+  }
+  .editing .edit-bottom {
+    gap: 6px;
+  }
+}
+@media (max-width: 360px) {
+  .editing .edit-bar {
+    padding-inline: 4px;
+    gap: 2px;
+  }
+  .editing .edit-tool {
+    padding: 6px;
+  }
+  .editing .edit-bottom .btn .icon {
+    display: none;
+  }
+}
+@media (max-height: 530px) {
+  main.v2.editing header {
+    display: none;
+  }
+  .editing .edit-bar,
+  .editing .edit-bottom {
+    height: 40px;
+  }
+  main.v2.editing {
+    padding-bottom: 0;
+  }
+}
+.editing .edit-tool:focus-visible,
+.v2 .seg button:focus-visible,
+.v2 button:focus-visible {
+  outline: 2px solid var(--a);
+  outline-offset: -2px;
+}
+.editing .edit-tool[aria-pressed='true'] svg {
+  transform: rotate(180deg);
+}
+.editing .edit-tool,
+.editing .seg button {
+  cursor: pointer;
+}
+.editing .edit-tool:disabled,
+.editing .btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.editing .edit-bottom .fstatus {
+  min-width: 0;
+}
+.editing .edit-bottom .btn {
+  flex-shrink: 0;
+}

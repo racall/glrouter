@@ -1,0 +1,99 @@
+/* Keep the reviewed overview and core layouts. The tokens also apply inside the shadow root. */
+:host main.v2 {
+  --t: var(--cc-text);
+  --bg: var(--cc-bg);
+  --a: var(--cc-accent);
+  --a2: var(--cc-accent-strong);
+  --paper: var(--cc-card);
+  --border: var(--cc-sep);
+  --edge: var(--cc-card-edge);
+  --sky: var(--cc-accent-t);
+  --shade: var(--cc-shadow);
+  --cap: var(--cc-seg-thumb);
+  --low: var(--cc-fill);
+  font-family: var(--cc-font);
+}
+main.v2 section:not(.workbench) {
+  border-radius: var(--cc-radius);
+  border-color: transparent;
+  box-shadow: var(--cc-shadow);
+}
+main.v2 .btn {
+  font-size: 13.5px;
+  font-weight: 600;
+  min-height: 34px;
+  border-radius: 10px;
+}
+main.v2 .btn.primary {
+  background: var(--cc-accent);
+  color: var(--cc-on-accent);
+}
+main.v2 .btn:disabled {
+  color: var(--m);
+  background: var(--sky);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+main.v2 .mask section {
+  background: var(--cc-card-solid);
+  box-shadow: var(--cc-shadow-pop);
+}
+main.v2 .mask {
+  z-index: 5000;
+}
+main.v2 .spark .chart {
+  min-height: 130px;
+  max-height: 206px;
+}
+main.v2 .one > .device,
+main.v2 .enginepanel {
+  background: linear-gradient(135deg, var(--cc-accent-t), transparent 62%), var(--cc-card);
+}
+main.v2 .three h3 {
+  font-size: 14px;
+}
+main.v2 .three .item > div:nth-child(2) {
+  min-width: 0;
+}
+main.v2 .three .item > div:nth-child(2) h3 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (min-width: 1261px) {
+  main.v2:not(.editing) header {
+    height: clamp(76px, 9.5vh, 92px);
+  }
+  main.v2 .one section {
+    min-height: 215px;
+  }
+  main.v2 .two section {
+    min-height: 315px;
+  }
+  main.v2 .three section {
+    min-height: 202px;
+  }
+  main.v2:not(.editing) {
+    padding-bottom: 16px;
+  }
+}
+@media (max-width: 730px) {
+  main.v2 .btn {
+    font-size: 12px;
+  }
+}
+
+:host(.cb-wall) main.v2:has(.one .device) {
+  background-image: var(--cb-wall-image);
+  background-size: var(--cb-wall-size, cover);
+  background-repeat: var(--cb-wall-repeat, no-repeat);
+  background-position: var(--cb-wall-position, center);
+  min-height: 100%;
+  border-radius: var(--cc-radius);
+}
+:host(.cb-wide) main.v2:not(.editing) {
+  max-width: none;
+}
+:host(:not(.cb-wide)) main.v2:not(.editing) {
+  max-width: 1320px;
+}

@@ -1,0 +1,127 @@
+#!/bin/sh
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+T=/tmp/carbon
+mkdir -p "$T"
+chmod 700 "$T"
+D=/etc/carbon
+B=/usr/lib/carbon
+exec 8>/var/lock/carbon-net.lock
+flock -x 8
+guard(){
+ nft -f "$1"
+ cp "$1" "$T/live.nft"
+ nft -s list table inet carbon >"$T/guard.expected"
+}
+snapshot(){
+ iptables-save -t nat | grep -E '^(-A CB_|-A (PREROUTING|OUTPUT) .* -j CB_)' || return 1
+ iptables-save -t mangle | grep -E '^(-A CB_|-A (PREROUTING|OUTPUT) .* -j CB_)' || return 1
+}
+guard_ok(){
+ nft -s list table inet carbon >"$T/guard.now" &&
+ cmp -s "$T/guard.now" "$T/guard.expected"
+}
+verify(){
+ guard_ok &&
+ snapshot >"$T/hooks.now" && cmp -s "$T/hooks.now" "$T/hooks.expected" &&
+ ip rule | grep -q '^1056:.*0xcb56.*1056' &&
+ ip route show table 1056 |grep -q '^local default dev lo' &&
+ [ "$(iptables -t nat -S PREROUTING |grep '^-A ' | head -1)" = '-A PREROUTING -i br+ -j CB_TCP' ] &&
+ [ "$(iptables -t mangle -S PREROUTING |grep '^-A ' | head -1)" = '-A PREROUTING -i br+ -j CB_UDP' ] &&
+ [ "$(iptables -t nat -S OUTPUT |grep '^-A ' | head -1)" = '-A OUTPUT -j CB_LOCAL' ] &&
+ [ "$(iptables -t mangle -S OUTPUT |grep '^-A ' | head -1)" = '-A OUTPUT -j CB_MARK' ]
+}
+remove(){
+ while iptables -w 3 -t "$1" -C "$2" "$3" "$4" -j "$5" 2>/dev/null; do iptables -w 3 -t "$1" -D "$2" "$3" "$4" -j "$5";done
+}
+clear(){
+ remove nat PREROUTING -i br+ CB_TCP
+ remove mangle PREROUTING -i br+ CB_UDP
+ for p in tcp udp;do
+ while iptables -w 3 -t nat -C OUTPUT -p "$p" --dport 53 -j CB_DNS 2>/dev/null; do iptables -w 3 -t nat -D OUTPUT -p "$p" --dport 53 -j CB_DNS;done
+ done
+ for spec in 'nat OUTPUT CB_LOCAL' 'mangle OUTPUT CB_MARK' 'mangle PREROUTING CB_LOOP';do
+  set -- $spec
+  while iptables -w 3 -t "$1" -C "$2" -j "$3" 2>/dev/null;do iptables -w 3 -t "$1" -D "$2" -j "$3";done
+ done
+ for z in 'nat CB_LOCAL' 'mangle CB_MARK' 'mangle CB_LOOP'  'nat CB_DNS' 'nat CB_TCP' 'mangle CB_UDP';do set -- $z;iptables -w 3 -t "$1" -F "$2" 2>/dev/null || :;iptables -w 3 -t "$1" -X "$2" 2>/dev/null || :;done
+ ip rule del pref 1056 fwmark 0xcb56 lookup 1056 2>/dev/null || :
+ ip route del local 0.0.0.0/0 dev lo table 1056 2>/dev/null || :
+}
+case "${1:-}" in
+ seal|guard) guard "$B/guard.nft";;
+ verify) verify;;
+ status)
+  guard_ok || exit 1
+  echo guard
+  if [ -f "$D/enabled" ] && [ ! -f "$D/pending" ] && verify && cmp -s "$T/active.nft" "$T/live.nft";then echo hooks;fi;;
+ activate)
+  verify || exit 1
+  lua "$B/egress.lua" "$B/guard.nft" >"$T/active.nft"
+  guard "$T/active.nft";;
+ ready)
+ [ -e "$D/enabled" ] || exit 0
+ if verify 2>/dev/null;then exit 0;fi
+ guard "$B/guard.nft"
+ clear
+ ip route add local 0.0.0.0/0 dev lo table 1056
+ ip rule add pref 1056 fwmark 0xcb56 lookup 1056
+ iptables-restore -w 4 --noflush <<'RULES'
+*mangle
+:CB_UDP - [0:0]
+:CB_MARK - [0:0]
+:CB_LOOP - [0:0]
+-A CB_MARK ! -p udp -j RETURN
+-A CB_MARK -m mark --mark 0xcb57 -j RETURN
+-A CB_MARK -m mark --mark 0xcb58 -j RETURN
+-A CB_MARK -m conntrack --ctdir REPLY -j RETURN
+-A CB_MARK -m addrtype --dst-type LOCAL -j RETURN
+-A CB_MARK -d 224.0.0.0/3 -j RETURN
+-A CB_MARK -p udp --dport 53 -j RETURN
+-A CB_MARK -p udp --dport 67:68 -j RETURN
+-A CB_MARK -o br+ -d 192.168.8.0/24 -j RETURN
+-A CB_MARK -p udp -j MARK --set-mark 0xcb56
+-A CB_LOOP -i lo -p udp -m mark --mark 0xcb56 -j TPROXY --on-port 15455 --tproxy-mark 0xcb56/0xffffffff
+-I OUTPUT 1 -j CB_MARK
+-I PREROUTING 1 -j CB_LOOP
+-A CB_UDP ! -p udp -j RETURN
+-A CB_UDP -p udp --dport 53 -j RETURN
+-A CB_UDP -m addrtype --dst-type LOCAL -j RETURN
+-A CB_UDP -d 224.0.0.0/3 -j RETURN
+-A CB_UDP -p udp --dport 67:68 -j RETURN
+-A CB_UDP -p udp -j TPROXY --on-port 15455 --tproxy-mark 0xcb56/0xffffffff
+-I PREROUTING 1 -i br+ -j CB_UDP
+COMMIT
+*nat
+:CB_TCP - [0:0]
+:CB_DNS - [0:0]
+:CB_LOCAL - [0:0]
+-A CB_LOCAL -m mark --mark 0xcb57 -j RETURN
+-A CB_LOCAL -m mark --mark 0xcb58 -j RETURN
+-A CB_LOCAL -m addrtype --dst-type LOCAL -j RETURN
+-A CB_LOCAL -p udp --dport 53 -j CB_DNS
+-A CB_LOCAL -p tcp --dport 53 -j CB_DNS
+-A CB_LOCAL -o br+ -d 192.168.8.0/24 -j RETURN
+-A CB_LOCAL -p tcp -j REDIRECT --to-ports 15454
+-A CB_DNS -p udp -j REDIRECT --to-ports 15452
+-A CB_DNS -p tcp -j REDIRECT --to-ports 15452
+-A CB_TCP -p udp --dport 53 -j REDIRECT --to-ports 15453
+-A CB_TCP -p tcp --dport 53 -j REDIRECT --to-ports 15453
+-A CB_TCP -m addrtype --dst-type LOCAL -j RETURN
+-A CB_TCP -d 224.0.0.0/3 -j RETURN
+-A CB_TCP -p tcp -j REDIRECT --to-ports 15454
+-I PREROUTING 1 -i br+ -j CB_TCP
+-I OUTPUT 1 -j CB_LOCAL
+COMMIT
+RULES
+ snapshot >"$T/hooks.expected"
+ verify
+ ;;
+ detach) clear;;
+ release)
+ clear
+ nft delete table inet carbon
+ ;;
+ *) exit 2;;
+esac

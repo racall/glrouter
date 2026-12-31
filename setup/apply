@@ -1,0 +1,106 @@
+#!/bin/sh
+# For a clean, verified GL-MT3600BE only. The caller holds the installer lock.
+set -eu
+umask 077
+B=/usr/lib/carbon
+D=/etc/carbon
+R=/etc/glrouter-restore
+H=/etc/hotplug.d/iface/98-gl-dpi
+C=/usr/share/oui/menu.d/cloud.json
+test -s sb.ipk
+test ! -e "$R" && test ! -e "$D" && test ! -e "$B" || exit 1
+for file in ui/*;do echo "/www/js/${file##*/}";done >created
+sed 's|^|/|' extras >>created
+printf '%s\n' /etc/init.d/carbon-guard /etc/init.d/carbon-proxy /usr/lib/oui-httpd/rpc/carbon /usr/share/gl-validator.d/carbon.lua /etc/nginx/gl-conf.d/carbon.conf /www/gl_home.html.glrouter-new >>created
+while read -r file;do
+ if [ -e "$file" ] || [ -L "$file" ];then echo "已有文件，停止安装 $file";exit 1;fi
+done <created
+cmp -s /www/gl_home.html /rom/www/gl_home.html
+cmp -s "$H" "/rom$H"
+test -z "$(uci changes)"
+echo '保存原厂文件和服务启动状态…'
+mkdir "$R"
+cp -p /etc/config/firewall /etc/config/upgrade /www/gl_home.html "$R/"
+cp -p "$H" "$R/dpi"
+cp created rollback "$R/"
+chmod 700 "$R/rollback"
+if [ -f "$C" ];then cp -p "$C" "$R/cloud-ui";fi
+: >"$R/enabled"
+for name in gl-cloud gl_dpi gl_dpi_flow_statistics parental_control tailscale zerotier;do
+ if [ -x /etc/init.d/"$name" ] && /etc/init.d/"$name" enabled;then echo "$name" >>"$R/enabled";fi
+done
+if ps w|grep -q '[/]usr/bin/gl-dpi';then touch "$R/dpi-was-active";fi
+(cd "$R";sha256sum dpi firewall upgrade gl_home.html enabled created rollback >before.sha256;sha256sum -c before.sha256 >/dev/null)
+touch "$R/snapshot"
+sync
+trap 'trap - EXIT HUP INT TERM;echo "安装未完成，正在回退";sh "$R/rollback";exit 1' EXIT
+trap 'exit 1' HUP INT TERM
+put(){
+ mkdir -p "${2%/*}"
+ cp "$1" "$2";chmod "$3" "$2"
+}
+echo '安装核心和空配置'
+mkdir "$B"
+cp -R app/. "$B/"
+chmod 755 "$B" "$B"/carbon-guard "$B"/carbon-proxy "$B"/net "$B"/firewall "$B"/rule-store "$B"/control "$B"/core-update "$B"/sync-selection "$B"/recover
+busybox tar -xzOf sb.ipk data.tar.gz | busybox tar -xzOf - ./usr/bin/sing-box >"$B/sing-box"
+echo "e92c4163fcfaa46374c678b0980cd45f786852150d6fbd8b8eced28c92b41ddb  $B/sing-box"|sha256sum -c - >/dev/null
+chmod 755 "$B/sing-box"
+test "$("$B/core-update" version)" = 1.14.12
+cp -R seed "$D"
+chmod 700 "$D"
+chmod 600 "$D"/api.key "$D"/client "$D"/config.json "$D"/active.json
+cp -p /www/gl_home.html "$D/backup/"
+"$B/rule-store" resolve >/dev/null
+put "$B/carbon-guard" /etc/init.d/carbon-guard 755
+put "$B/carbon-proxy" /etc/init.d/carbon-proxy 755
+put "$B/carbon.lua" /usr/lib/oui-httpd/rpc/carbon 644
+put "$B/validator.lua" /usr/share/gl-validator.d/carbon.lua 644
+put "$B/dashboard.conf" /etc/nginx/gl-conf.d/carbon.conf 644
+while read -r file;do
+ perm=644
+ case "$file" in etc/config/*|usr/share/gl-upload.d/*)perm=600;;esac
+ put "extra/$file" "/$file" "$perm"
+done <extras
+for file in ui/*;do put "$file" "/www/js/${file##*/}" 644;done
+chmod 755 /etc/glinjector /www/upload
+echo '启用定制界面，停用闲置服务'
+nginx -t
+uci set firewall.carbon=include
+uci set firewall.carbon.type=script
+uci set firewall.carbon.path=/usr/lib/carbon/firewall
+uci set firewall.carbon.reload=1
+uci commit firewall
+uci set upgrade.general.upgrade_enable=0
+uci set upgrade.general.auto_upgrade=0
+uci commit upgrade
+/etc/init.d/carbon-guard enable
+while read -r name;do /etc/init.d/"$name" disable;done <"$R/enabled"
+if [ -f "$R/cloud-ui" ];then rm -f "$C";fi
+printf '#!/bin/sh\n# GLRouter: automatic DPI startup disabled.\n:\n' >"$H"
+if [ -f "$R/dpi-was-active" ];then /etc/init.d/gl_dpi stop;fi
+put home.html /www/gl_home.html.glrouter-new 644
+mv /www/gl_home.html.glrouter-new /www/gl_home.html
+nginx -t
+nginx -s reload
+echo '检查管理页面、服务状态和登录保护…'
+sleep 2
+grep -Fq "/js/carbon.js?v=$(cat version)" /www/gl_home.html
+test -z "$(uci changes)"
+test "$(uci get upgrade.general.upgrade_enable)" = 0
+/etc/init.d/carbon-guard enabled
+test ! -e "$D/protected" && test ! -e "$D/enabled" || exit 1
+test -f "$D/first-run"
+test -L "$D/saved.json"
+test -s /etc/glinjector/core.js
+grep -Fq '/js/glinjector-10000001.js' /www/gl_home.html
+test "$(uci get upgrade.general.auto_upgrade)" = 0
+while read -r name;do if /etc/init.d/"$name" enabled;then exit 1;fi;done <"$R/enabled"
+test "$(curl -qsS --max-time 6 -o /dev/null -w '%{http_code}' http://127.0.0.1/dashboard/)" = 401
+curl -qfsS --max-time 6 http://127.0.0.1/js/carbon.js -o served.js
+cmp -s served.js ui/carbon.js
+sync
+touch "$R/success"
+trap - EXIT HUP INT TERM
+echo '安装成功。刷新原厂面板，进入「代理 → 订阅与节点」自行添加。未开启代理，当前仍使用原厂网络。'
+echo '需要恢复原厂直连和界面时执行 sh /etc/glrouter-restore/rollback restore'

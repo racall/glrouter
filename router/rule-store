@@ -1,0 +1,53 @@
+#!/bin/sh
+# Versions are immutable. Rename regular pointer files (BusyBox symlinks may be followed).
+set -eu
+umask 077
+base=${CARBON_RULES:-/etc/carbon/rules}
+B=$(dirname "$0")
+mkdir -p "$base"
+verify(){
+ case "$1" in *[!0-9a-f]*|'') return 1;; esac
+ [ "${#1}" -eq 64 ] && [ -f "$base/$1/SHA256SUMS" ] &&
+ [ "$(sha256sum "$base/$1/SHA256SUMS" |cut -d' ' -f1)" = "$1" ] &&
+ (cd "$base/$1" && sha256sum -c SHA256SUMS >/dev/null 2>&1)
+}
+resolve(){
+ for slot in current previous;do
+  [ -f "$base/$slot" ] || continue
+  id=$(cat "$base/$slot")
+  if verify "$id";then echo "$base/$id";return 0;fi
+  logger -t carbon "Invalid $slot rule bundle"
+ done
+ logger -t carbon 'Rule mode unavailable: no verified rules'
+ return 3
+}
+case "$1" in
+ resolve) resolve;;
+ install)
+ exec 8>"$base/.lock"
+ flock -n 8
+ src=$2
+ id=$(sha256sum "$src/SHA256SUMS" | cut -d' ' -f1)
+ [ "$id" = "$3" ] || exit 3
+ if [ ! -d "$base/$id" ];then
+  tmp=$(mktemp -d "$base/.pending.XXXXXX")
+  trap 'rm -f "$tmp/SHA256SUMS" "$tmp/geosite-category-ads-all.srs" "$tmp/geoip-cn.srs" "$tmp/geosite-cn.srs" "$tmp/geosite-geolocation-!cn.srs"; rmdir "$tmp" 2>/dev/null || :' EXIT
+  for f in SHA256SUMS geosite-category-ads-all.srs geoip-cn.srs geosite-cn.srs 'geosite-geolocation-!cn.srs';do cp "$src/$f" "$tmp/$f";done
+  (cd "$tmp";sha256sum -c SHA256SUMS >/dev/null)
+  mv "$tmp" "$base/$id"
+  trap - EXIT
+ fi
+ verify "$id" || exit 3
+ read -r m tag </etc/carbon/choice
+ cfg=$(mktemp /tmp/carbon-rule.XXXXXX)
+ trap 'rm -f "$cfg"' EXIT
+ lua "$B/generate.lua" /etc/carbon/active.json rule "$tag" live "$base/$id" >"$cfg"
+ /usr/lib/carbon/sing-box check -c "$cfg" >/dev/null 2>&1
+ old=$(resolve 2>/dev/null || :)
+ [ "$old" != "$base/$id" ] || { [ "$(cat "$base/current" 2>/dev/null || :)" = "$id" ] && exit 0; }
+ if [ -n "$old" ] && [ "$old" != "$base/$id" ];then
+  echo "${old##*/}" >"$base/previous.new"; mv "$base/previous.new" "$base/previous"
+ fi
+ echo "$id" >"$base/current.new";sync;mv "$base/current.new" "$base/current";sync;;
+ *) exit 2;;
+esac

@@ -1,0 +1,21 @@
+{
+  "manifest": "4db30677cba447c2ba010f207ff44acdc10c0cb30d03aab6771a10ee57c17e5b",
+  "sing-geosite": {
+    "revision": "5bc9041258ec02e28d4a92d26524bdb3cbb3097f",
+    "utc": "2026-12-31T05:40:02Z",
+    "upstream": "v2fly/domain-list-community",
+    "files": [
+      "geosite-cn.srs",
+      "geosite-geolocation-!cn.srs",
+      "geosite-category-ads-all.srs"
+    ]
+  },
+  "sing-geoip": {
+    "revision": "c948ee42f8a031c96bda72b172dc97a9906083d5",
+    "utc": "2026-12-12T23:45:56Z",
+    "upstream": "Dreamacro/maxmind-geoip",
+    "files": [
+      "geoip-cn.srs"
+    ]
+  }
+}

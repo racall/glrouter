@@ -1,0 +1,46 @@
+.imports {max-width:940px;margin:auto;display:grid;gap:18px;min-width:0}
+.imports section {padding:24px;display:grid;gap:18px;min-width:0}
+.imports #preview:empty,.imports [hidden],.imports .import-status:empty{display:none}
+.imports .import-tabs{justify-self:start}
+.imports label,.profile-dialog label{display:grid;gap:8px;font-size:13px;color:var(--m);min-width:0}
+.imports :is(input:not([type=checkbox]),textarea,select),.profile-dialog select{width:100%;display:block;min-width:0;box-sizing:border-box;outline:none;padding:11px 13px;background:var(--code);color:var(--t);border:1px solid var(--border);border-radius:10px;line-height:1.5;font:inherit}
+.imports :is(input,textarea,select):focus,.profile-dialog select:focus {border-color:var(--a);box-shadow:0 0 0 3px var(--sky)}
+.imports textarea {resize:vertical;-webkit-text-security:disc}
+.imports input[type=checkbox]{accent-color:var(--a);width:17px;height:17px}
+.imports .row{gap:12px;flex-wrap:wrap}
+.imports small,.imports details{color:var(--m);font-size:13px;line-height:1.65}
+.imports summary{cursor:pointer;display:list-item}
+.imports details p{margin:10px 0}
+.imports .picks{max-height:340px;overflow:auto;overscroll-behavior:contain}
+.imports .pick{grid-template-columns:auto 1fr auto;align-items:center;gap:12px;border-bottom:1px solid var(--border);cursor:pointer;padding:11px 6px}
+.imports .pick:hover{background:var(--low)}
+.imports .pick span{display:grid;min-width:0;overflow-wrap:anywhere}
+.imports .pick b{color:var(--t);font-weight:550;font-size:14px}
+.imports .pick>small{font-size:11px;color:var(--a);font-weight:600}
+.imports .caution{color:var(--warn)!important;font-size:13px}
+.imports .destination{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.imports .import-status{color:var(--a);font-size:13px}
+.profile-dialog label{margin:16px 0}
+.profile-dialog .flex{flex-wrap:wrap}
+.profile-dialog .stop{margin-right:auto}
+.v2 .detail .filename h3{overflow-wrap:anywhere}
+.v2 .detail .profile-controls{gap:7px;flex-wrap:wrap;justify-content:flex-start}
+.v2 .detail .profile-controls button{padding-inline:10px}
+@media(max-width:680px){
+ .imports section{padding:16px;gap:14px}
+ .imports .import-tabs,.imports .seg{width:100%}
+ .imports .seg button{flex:1;padding:7px 3px;min-width:0;font-size:12px}
+ .imports .destination{grid-template-columns:1fr}
+ .imports .pick{gap:7px}
+ .imports .pick>small{max-width:94px}
+ .profile-dialog .btn{padding-inline:9px;font-size:12px}
+}
+
+.v2 .mask section{max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain;min-width:0}
+.v2 .mask h2{overflow-wrap:anywhere}
+.v2 .profile-dialog select{max-width:100%}
+.file-row{display:flex;align-items:center;gap:10px;min-width:0}
+.file-row select{flex:1;min-width:0;max-width:100%;background:var(--code);color:var(--t);border:1px solid var(--border);border-radius:10px;height:38px;padding:0 10px;font:inherit;font-size:14px;font-weight:600;text-overflow:ellipsis;cursor:pointer}
+.file-row select:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+.file-row .btn{flex:none;height:38px}
+.filename #choice-note{display:block;margin-top:8px;overflow-wrap:anywhere}

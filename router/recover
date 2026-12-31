@@ -1,0 +1,24 @@
+#!/bin/sh
+# Incomplete activation may only retry its own exact intent, never switch nodes.
+set -eu
+umask 077
+cd /etc/carbon
+B=/usr/lib/carbon
+case "${1:-check}" in
+ check)
+  [ -e protected ] && [ -e enabled ] && [ ! -e pending ] || exit 6
+  "$B/net" verify
+  cmp "$B/carbon-proxy" /etc/init.d/carbon-proxy
+  cmp "$B/carbon-guard" /etc/init.d/carbon-guard
+  cmp "$B/carbon.lua" /usr/lib/oui-httpd/rpc/carbon
+  cmp "$B/validator.lua" /usr/share/gl-validator.d/carbon.lua
+  cmp "$B/dashboard.conf" /etc/nginx/gl-conf.d/carbon.conf
+  /etc/init.d/carbon-guard enabled
+  /etc/init.d/carbon-proxy enabled
+  [ "$(uci -q get firewall.carbon.path)" = "$B/firewall" ]
+  nginx -t
+  ;;
+ retry) [ -f pending ] && [ -e enabled ] || exit 6; exec "$B/control" retry;;
+ restart) [ ! -e pending ] && [ -e enabled ] || exit 6;exec "$B/control" restart;;
+ *) exit 2;;
+esac

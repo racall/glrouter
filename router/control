@@ -1,0 +1,217 @@
+#!/bin/sh
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+B=/usr/lib/carbon
+D=/etc/carbon
+T=/tmp/carbon
+S=/etc/init.d/carbon-proxy
+cd "$D"
+mkdir -p "$T"
+chmod 700 "$T"
+generate(){
+ root=-
+ if [ "$2" = rule ];then root=$("$B/rule-store" resolve) || return 15;fi
+ lua "$B/generate.lua" "$1" "$2" "$3" live "$root" "${4:-}" >"$T/stage.json" 2>"$T/problem" || {
+  code=$?
+  case "$code" in 10|11|12|13|16) return "$code";; *) return 3;;esac
+ }
+ "$B/sing-box" check -c "$T/stage.json" >>"$T/problem" 2>&1 || return 14
+}
+api(){ curl -fsS --max-time 1 -K "$D/client" "http://127.0.0.1:19090/$1" 2>/dev/null; }
+healthy(){
+ api configs >"$T/status" && api proxies/Proxy >"$T/group" &&
+ lua - "$m" "$n" <<'LUA'
+local c=require "cjson"
+local function read(f) return c.decode(io.open("/tmp/carbon/"..f):read("*a")) end
+assert(read("status").mode:lower()==arg[1] and read("group").now==arg[2])
+LUA
+}
+waitup(){
+ for a in 1 2 3 4 5;do sleep 1;healthy 2>/dev/null && return 0;done
+ return 1
+}
+install_file(){ cp "$1" "$2.new"; chmod 600 "$2.new"; mv "$2.new" "$2"; }
+if [ "$1" = render ];then
+ # Only the first startup of a staged binary is authorized. A reboot
+ # clears /tmp and an unexpected respawn consumes no second trial.
+ if [ -f "$B/.sing-box.rollback" ];then
+  if [ -f "$T/core-try" ];then rm -f "$T/core-try"
+  elif [ "$B/sing-box" -ef "$B/.sing-box.rollback" ];then rm -f "$B/.sing-box.rollback"
+  else
+   mv -f "$B/.sing-box.rollback" "$B/sing-box"
+   logger -t carbon 'Recovered previous core after incomplete update'
+  fi
+ fi
+ if [ -e pending ];then
+  [ -f "$T/armed" ] && cmp "$T/armed" pending || exit 7
+  rm -f "$T/armed"
+  read -r m n <pending
+  generate candidate.json "$m" "$n" || exit 7
+ else
+  read -r m n <choice
+  generate active.json "$m" "$n" || exit 7
+ fi
+ mv "$T/stage.json" "$T/runtime.json"
+ exit 0
+fi
+exec 9>/var/lock/carbon-op.lock
+flock -n 9 || exit 4
+read -r m n <choice
+mkdir -p profiles
+current=$(cat profile-id 2>/dev/null || echo default)
+case "$current" in default|p-????????????) ;; *) exit 4;;esac
+if [ ! -e pending ];then rm -f profile-next;fi
+fail(){
+ trap - EXIT HUP INT TERM
+ "$B/net" seal || :
+ "$S" stop >/dev/null 2>&1 || :
+ rm -f "$T/armed"
+ logger -t carbon 'Activation incomplete. Sealed until explicit retry.'
+ exit 7
+}
+[ ! -e pending ] || [ "$1" = retry ] || [ "$1" = stop ] || exit 7
+case "$1" in
+ new_profile)
+  case "$2" in p-????????????) ;; *) exit 2;;esac
+  case "$3" in /tmp/carbon/create.*) ;; *) exit 2;;esac
+  [ "${3%/*}" = "$T" ] && [ ! -e "profiles/$2.json" ] && [ -s "$3.name" ] || exit 4
+  [ "$(md5sum config.json|cut -d' ' -f1)" = "$4" ] || exit 4
+  [ "$(find profiles -name '*.name' |wc -l)" -lt 7 ] || exit 4
+  for f in profiles/*.name;do if [ -e "$f" ] && cmp -s "$f" "$3.name";then exit 4;fi;done
+  first=$(jq -er '.outbounds[0].tag' "$3") || exit 3
+  for mode in global rule direct;do generate "$3" "$mode" "$first" || exit $?;done
+  install_file "$3" "profiles/$2.json"
+  install_file "$3.name" "profiles/$2.name"
+  sync;;
+ delete_profile)
+  case "$2" in p-????????????) ;; *) exit 2;;esac
+  [ "$current" != "$2" ] && [ ! -e pending ] || exit 4
+  [ "$(md5sum "profiles/$2.json"|cut -d' ' -f1)" = "$3" ] || exit 4
+  rm -f "profiles/$2.name" "profiles/$2.json" "profiles/$2.previous.history" "profiles/$2.last-good.history";;
+ validate|save)
+ case "${2:-}" in /tmp/carbon/edit.*) ;; *) exit 2;; esac
+ [ "${2%/*}" = "$T" ] && [ -f "$2" ] && [ ! -L "$2" ] && [ "$(wc -c <"$2")" -le 131072 ] || exit 3
+ if [ -f first-run ];then
+  first=$(jq -er '.outbounds[0].tag // empty' "$2") || exit 17
+  for mode in global rule direct;do generate "$2" "$mode" "$first" || exit $?;done
+ else
+  generate "$2" "$m" "$n" edit || exit $?
+ fi
+ if [ "$1" = save ]; then
+  [ "$(md5sum config.json|cut -d' ' -f1)" = "$3" ] || exit 4
+  install_file config.json previous.json
+  if jq -e '.route and .dns' "$2" >/dev/null;then
+   install_file "$2" config.json
+  else
+   lua "$B/generate.lua" "$2" profile >"$T/profile.new" || exit 3
+   [ "$(wc -c <"$T/profile.new")" -le 131072 ] || exit 3
+   install_file "$T/profile.new" config.json
+  fi
+ fi
+ rm -f "$T/profile.new"
+ ;;
+ start|reload|restart|select|dashboard|retry|use_profile)
+ ! pidof clash >/dev/null || exit 8
+ f=active.json
+ if [ -e pending ];then
+  [ "$1" = retry ] || exit 7
+  read -r m n <pending
+  f=candidate.json
+ else
+  case "$1" in
+   use_profile)
+    [ -e enabled ] && [ "$current" = "$6" ] && [ "$2" != "$current" ] || exit 4
+    case "$2" in default|p-????????????) ;; *) exit 2;;esac
+    f=profiles/$2.json
+    [ "$(md5sum config.json|cut -d' ' -f1)" = "$4" ] && [ "$(md5sum "$f"|cut -d' ' -f1)" = "$5" ] || exit 4
+    n=$3
+    install_file config.json "profiles/$current.json"
+    for h in previous last-good;do
+     if [ -f "$h.json" ];then install_file "$h.json" "profiles/$current.$h.history"
+     else rm -f "profiles/$current.$h.history";fi
+    done
+    printf '%s\n' "$2" >profile-next.new
+    mv profile-next.new profile-next;;
+   retry) exit 6;;
+   select|dashboard)
+    [ -e enabled ] || exit 6
+    if [ "$1" = select ];then m=$2;n=$3
+    else case "$2" in mode) m=$3;; node) n=$3;; *) exit 2;;esac;fi;;
+   start|reload)
+    [ "$1" = start ] || [ -e enabled ] || exit 6
+    [ -z "${2:-}" ] || [ "$(md5sum config.json|cut -d' ' -f1)" = "$2" ] || exit 4
+    f=config.json;;
+  esac
+ fi
+ if [ "$1" = dashboard ] && [ "$(cat choice)" = "$m $n" ] && healthy && "$B/net" verify;then exit 0;fi
+ if [ "$f" = config.json ];then
+  if [ -f first-run ];then
+   [ "$1" = start ] || exit 6
+   m=global
+   n=$(jq -er '.outbounds[0].tag // empty' "$f") || exit 17
+   generate "$f" "$m" "$n" || exit $?
+  else
+   generate "$f" "$m" "$n" edit || exit $?
+  fi
+  n=$(jq -er '.outbounds[0].default' "$T/stage.json") || exit 13
+ else
+  generate "$f" "$m" "$n" || exit $?
+ fi
+ touch protected
+ "$B/net" seal
+ trap fail EXIT HUP INT TERM
+ if [ "$1" != retry ];then
+  install_file "$f" candidate.json
+  printf '%s %s\n' "$m" "$n" >pending.new
+  sync;mv pending.new pending;sync
+ fi
+ "$S" stop >/dev/null 2>&1 || { ! api version >/dev/null || exit 7; }
+ for i in 1 2 3 4 5;do api version >/dev/null || break;sleep 1;done
+ if api version >/dev/null;then exit 7;fi
+ touch enabled
+ "$S" enable
+ install_file pending "$T/armed"
+ "$S" start
+ waitup
+ "$B/net" activate
+ "$B/net" verify
+ cmp -s "$T/active.nft" "$T/live.nft"
+ healthy
+ if ! cmp -s active.json candidate.json;then
+  install_file active.json last-good.json
+  install_file candidate.json active.json
+ fi
+ if [ -s profile-next ];then
+  read -r target <profile-next
+  case "$target" in default|p-????????????) ;; *) exit 4;;esac
+  cmp -s "profiles/$target.json" candidate.json || exit 4
+  install_file candidate.json config.json
+  install_file profile-next profile-id
+  for h in previous last-good;do
+   if [ -f "profiles/$target.$h.history" ];then install_file "profiles/$target.$h.history" "$h.json"
+   else rm -f "$h.json";fi
+  done
+ fi
+ install_file pending choice
+ rm -f first-run
+ sync
+ rm -f pending
+ trap - EXIT HUP INT TERM
+ rm -f candidate.json profile-next
+ ;;
+ stop)
+ touch protected
+ "$B/net" seal
+ rm -f enabled
+ "$S" disable || :
+ "$S" stop >/dev/null 2>&1
+ "$B/net" detach
+ ;;
+ release)
+ [ ! -f enabled ] && [ ! -e pending ] || exit 6
+ "$B/net" release
+ rm -f protected
+ ;;
+ *) exit 2;;
+esac

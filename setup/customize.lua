@@ -1,0 +1,42 @@
+-- Run in a private staging directory containing a hash-verified upstream package.
+local function read(p)
+ local f=assert(io.open(p));local s=f:read("*a");f:close();return s
+end
+local function write(p,s)
+ local f=assert(io.open(p,"w"));assert(f:write(s));assert(f:close())
+end
+local function replace(s,from,to,value)
+ local i=assert(s:find(from,1,true))
+ local j=assert(s:find(to,i+#from,true))
+ return s:sub(1,i-1)..(value or "")..s:sub(j)
+end
+local function once(s,from,value)
+ local i=assert(s:find(from,1,true))
+ return s:sub(1,i-1)..value..s:sub(i+#from)
+end
+local f="extra/etc/glinjector/core.js"
+local code=read(f)
+code=replace(code,',x=e=>fetch(w+', ';u("info","Welcome"')
+code=replace(code,'let i=e.login;e.login=', 'b={vm:e,method:e.login}')
+code=replace(code,'{name:"Auto refresh LuCI cookies"', '{name:"Inject base style"')
+code=replace(code,'o.onclick=l=>{setTimeout', '}},{name:"Enable wide screen mode"', 'o.onclick=()=>location.assign(w+"/")')
+assert(not code:find("luci_password",1,true) and not code:find("form.password",1,true))
+write(f,code)
+local cfg=read("appearance.json"):gsub("%s+$","")
+local js,n=code:gsub('GL_UI_CONFIG',function()return cfg end)
+assert(n==1)
+write("ui/glinjector-10000001.js",js)
+write("extra/etc/config/glinjector","config glinjector 'config'\n\toption json '"..cfg.."'\n")
+local ui=read("view.js")
+ui=replace(ui,',e("li",{staticClass:"title-li"},[t._v(t._s(t.tl("login.button.title"','],1)]),e("div",{staticClass:"preview-wrapper"}')
+ui=replace(ui,',class:{comb:t.styles.button.luci','},[e("gl-button",{attrs:{type:"primary"},on:{click:t.followMe}')
+ui=replace(ui,',t.styles.button.luci?e("gl-button"','],1)],1)])]}}])})],1)])},qt=')
+ui=replace(ui,'{name:"LuCI",icon:', '{name:"Clients",icon:')
+ui=once(ui,'button:{comb:!0,luci:!0,luci_text:"LuCI"}','button:{comb:!1,luci:!1,luci_text:""}')
+ui=once(ui,'content:i.tl("navbar.path_tip")','content:"https://…   ·   #/clients   ·   #/proxy-core"')
+assert(not ui:find("/cgi-bin/luci",1,true))
+write("patched.js",ui)
+local html=read("/rom/www/gl_home.html")
+html=once(html,'<script src="/js/app.', '<script src="/js/glinjector-10000001.js"></script><script src="/js/app.')
+local v=assert(read("version"):match("^%x+"))
+write("home.html",once(html,'</body>','<script defer src="/js/carbon.js?v='..v..'"></script></body>'))

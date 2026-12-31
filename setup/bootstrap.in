@@ -1,0 +1,92 @@
+#!/bin/sh
+# GLRouter v1.0.0 — GL-MT3600BE 4.9.2 / CN only
+set -eu
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+fail(){ echo "停止安装。$*" >&2;exit 1; }
+test "$(id -u)" = 0 || fail "需要在路由器的 root SSH 终端执行。"
+echo 'GLRouter 1.0.0  ·  GL-MT3600BE  ·  4.9.2 CN'
+echo '检查机型、固件和依赖…'
+test "$(cat /tmp/sysinfo/board_name)" = glinet,gl-mt3600be || fail "型号不匹配。"
+test "$(uname -m)" = aarch64 && test "$(uname -r)" = 5.4.281 && test "$(cat /etc/glversion)" = 4.9.2 || fail "仅支持已核验的 4.9.2 固件及内核。"
+grep -qx "DISTRIB_ARCH='aarch64_cortex-a53'" /etc/openwrt_release || fail "架构不匹配。"
+sha256sum -c - >/dev/null <<'PIN' || fail "原厂界面、DPI 或内核组件版本不匹配。"
+c2a66adcc50da2dfab0a422c02211b38ef7e80f3acc212a3c5cdebeb3e8a5897  /rom/www/gl_home.html
+14932d7856b8893e2185a33da80304f02de51925626cd15fff04e7f30879bf82  /rom/www/js/app.2154ceec.js.gz
+015ee7e08c2ef17a6d596f8bf1f9da2602682f8adbdd7fded849908876bc3868  /rom/etc/hotplug.d/iface/98-gl-dpi
+ac94f3046a316feaafbb184e5cd60b8e6ac932c08dbbb906dac4cb17fef7422c  /rom/usr/lib/opkg/info/kmod-ipt-tproxy.control
+PIN
+for tool in uci jq lua ip nft iptables iptables-save iptables-restore curl openssl busybox gzip md5sum sha256sum hexdump flock timeout nginx cmp fw3 netstat;do
+ command -v "$tool" >/dev/null || fail "缺少 $tool"
+done
+lua -e 'require "socket";require "cjson";require "uci"'
+echo '机型、固件基线与工具检查通过'
+if [ "${1:-}" = menu ];then
+ printf '%s\n' '1. 新机预检' '2. 仅下载并验证' '3. 安装到新机' '4. 检查已安装的服务' 'Q. 退出'
+ printf '请选择 [1/2/3/4/Q] '
+ read -r opt
+ case "$opt" in
+  1) set -- check;; 2) set -- verify;; 3) set -- install;; 4) set -- status;; q|Q) exit 0;; *) fail '无效选择';;
+ esac
+fi
+case "${1:-install}" in
+ status)
+  test -e /etc/glrouter-restore/success && test ! -e /etc/glrouter-restore/restored || fail '未检测到本安装器的有效安装。'
+  nginx -t
+  grep -q '/js/carbon.js?v=' /www/gl_home.html && grep -q '/js/glinjector-' /www/gl_home.html || fail '管理入口不完整。'
+  test "$(uci -q get upgrade.general.auto_upgrade)" = 0 || fail '固件自动更新已打开。'
+  /etc/init.d/carbon-guard enabled
+  /usr/lib/carbon/rule-store resolve >/dev/null
+  echo '管理入口、启动项和本地规则检查通过。'
+  if [ -e /etc/carbon/pending ];then fail '代理切换未完成，请在核心管理中检查。'
+  elif [ -e /etc/carbon/enabled ];then
+   /usr/lib/carbon/recover check
+   curl -qfsS --max-time 5 -K /etc/carbon/client http://127.0.0.1:19090/version >/dev/null
+   echo '核心已响应，接管规则检查通过。'
+  elif [ -e /etc/carbon/protected ];then
+   /usr/lib/carbon/net status |grep -q '^guard$'
+   echo '代理已关闭，断网保护仍生效。'
+  else echo '代理未启用，使用原厂网络。';fi
+  exit 0;;
+ check|install|verify) :;;
+ *) fail "支持 menu、check、verify、install 和 status。";;
+esac
+exec 6>/var/lock/glrouter-setup.lock
+flock -n 6 || fail "已有安装任务。"
+if [ "${1:-install}" != verify ];then
+ for f in /etc/carbon /usr/lib/carbon /etc/glrouter-restore /etc/init.d/carbon-guard /etc/init.d/carbon-proxy /etc/config/glinjector /etc/glinjector /etc/config/openclash /etc/config/sing-box /etc/init.d/sing-box /usr/lib/opkg/info/luci-app-store.control /etc/config/passwall /etc/config/mihomo;do
+  if [ -e "$f" ] || [ -L "$f" ];then fail "已有 $f ，请勿覆盖旧机、插件或旧安装。";fi
+ done
+ cmp -s /rom/www/gl_home.html /www/gl_home.html || fail "原厂入口已有改动。"
+ cmp -s /rom/www/js/app.2154ceec.js.gz /www/js/app.2154ceec.js.gz || fail "管理程序不是原版。"
+ test "$(uci -q get network.lan.ipaddr)" = 192.168.8.1 && test "$(uci -q get network.lan.netmask)" = 255.255.255.0 && test "$(uci -q get network.lan.device)" = br-lan || fail "要求原厂 LAN 192.168.8.1/24 和 br-lan。"
+ ip -4 route show default |grep -Eq ' dev eth0( |$)' || fail "要求有线 WAN eth0 直连上级路由。"
+ test -z "$(uci changes)" || fail "请先完成未提交的配置。"
+ for key in gl_dpi_qos.qos.prio_enable gl_dpi_flow_statistics.global.enable gl_dpi_content_protection.content_protection.enabled parental_control_v2.global.enable 'gl-cloud.@cloud[0].enable' zerotier.gl.enabled tailscale.settings.enabled;do
+  test "$(uci -q get "$key" || echo 0)" = 0 || fail "发现已启用的可选功能 $key"
+ done
+ if uci -q get firewall.carbon >/dev/null || pidof sing-box clash mihomo xray >/dev/null || nft list table inet carbon >/dev/null 2>&1 || iptables-save|grep -q 'CB_';then fail "已有代理或策略冲突。";fi
+ if ip rule show | grep -Eq '^1056:|fwmark 0xcb5[678]' || ip route show table 1056 2>/dev/null | grep -q .;then fail "已有路由策略占用代理所需的标记或路由表。";fi
+ if netstat -ln |grep -Eq ':(1545[2-7]|1909[01]) ';then fail "监听端口已占用。";fi
+ [ "$(df -k /overlay|awk 'END{print $4}')" -gt 160000 ] || fail "持久存储空间不足。"
+ nginx -t
+ echo '新机预检通过'
+ [ "${1:-install}" != check ] || exit 0
+fi
+[ "$(df -k /tmp|awk 'END{print $4}')" -gt 65000 ] && [ "$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)" -gt 110000 ] || fail "可用内存不足，请稍后重试。"
+W=$(mktemp -d /tmp/glrouter.XXXXXX)
+trap 'cd /;case "$W" in /tmp/glrouter.??????) rm -rf "$W";;esac' EXIT
+trap 'exit 1' INT TERM HUP
+cd "$W"
+echo '下载 GLRouter v1.0.0，校验插件、代理规则、面板和核心…'
+(ulimit -f 8192;curl -q -4 -fSL --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 150 --max-filesize 4194304 --retry 2 --progress-bar https://github.com/racall/glrouter/releases/download/v1.0.0/carbon.tar.gz -o bundle)
+echo '@BUNDLE@  bundle' |sha256sum -c - || fail "定制包摘要不符。"
+busybox tar -xzf bundle
+sh prepare
+if [ "${1:-install}" = verify ];then
+ digest=$(busybox tar -xzOf sb.ipk data.tar.gz | busybox tar -xzOf - ./usr/bin/sing-box | sha256sum|cut -d' ' -f1)
+ test "$digest" = e92c4163fcfaa46374c678b0980cd45f786852150d6fbd8b8eced28c92b41ddb
+ echo '全部下载及校验通过。未安装或修改系统设置。'
+ exit 0
+fi
+sh apply

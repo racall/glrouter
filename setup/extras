@@ -1,0 +1,12 @@
+etc/glinjector/core.js
+etc/config/glinjector
+usr/lib/oui-httpd/rpc/glinjector
+usr/share/gl-validator.d/glinjector.lua
+usr/share/gl-upload.d/glinjector
+usr/share/oui/menu.d/glinjector.json
+www/i18n/gl-sdk4-ui-glinjector.zh-cn.json
+www/i18n/gl-sdk4-ui-glinjector.zh-tw.json
+www/i18n/gl-sdk4-ui-glinjector.en.json
+www/i18n/gl-sdk4-ui-glinjector.ja.json
+www/upload/bg_example.jpg
+www/views/gl-sdk4-ui-glinjector.common.js.gz

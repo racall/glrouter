@@ -1,0 +1,571 @@
+/* GL shared components and states. Restricted to the authenticated GL shell. */
+.cb-day {
+  --cb-fill: #4f58d9;
+  --cb-teal: #006c72;
+  --cb-on: #fff;
+  --cb-input: #f7f8fd;
+  --cb-error: #b7283b;
+  --cb-warn: #8d5000;
+  --cb-hover: #e9ebfb;
+}
+.cb-night {
+  --cb-fill: #9ba4ff;
+  --cb-teal: #61ded5;
+  --cb-on: #10132a;
+  --cb-input: #12141d;
+  --cb-error: #ff8998;
+  --cb-warn: #ffc16e;
+  --cb-hover: #2c3046;
+}
+.cb-live .home-wrapper {
+  color: var(--cb-t);
+  --primary: var(--cb-fill);
+  --text-regular: var(--cb-t);
+  --text-weak: var(--cb-m);
+}
+.cb-live .home-wrapper .menu-container .el-menu-item-group,
+.cb-live .menu-container .el-menu-item-group > ul {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.cb-live .menu-container .el-menu-item-group > ul {
+  margin: 4px 0 8px 21px;
+  padding-left: 10px;
+  border-left: 1px solid var(--cb-line);
+}
+.cb-live .menu-container .el-menu .el-menu-item-group .el-menu-item,
+.cb-live .menu-container .cb-nav .sub > button {
+  display: flex;
+  align-items: center;
+  min-height: 35px;
+  line-height: 1.4 !important;
+  margin: 2px 0 !important;
+  padding: 7px 9px !important;
+  color: var(--cb-m) !important;
+  font-weight: 500 !important;
+}
+.cb-live .menu-container .el-menu-item-group .menu-title,
+.cb-live .menu-container .cb-nav .sub .menu-title {
+  color: inherit !important;
+  font-size: 13px !important;
+  line-height: 1.45 !important;
+}
+.cb-live:not(.cb-custom) .menu-container .el-menu .el-menu-item.is-active,
+.cb-live .menu-container .el-menu .el-menu-item-group .el-menu-item:hover,
+.cb-live .menu-container .el-submenu.is-opened > .el-submenu__title {
+  background: var(--cb-low) !important;
+  color: var(--cb-a) !important;
+}
+.cb-live .menu-container .el-menu-item .menu-title,
+.cb-live .menu-container .el-submenu__title .menu-title {
+  color: inherit !important;
+}
+.cb-live .menu-container .el-menu .cb-brand > i {
+  color: white !important;
+}
+.cb-live .cb-nav:has(.sub[hidden]) [data-cb='group'] svg:last-child {
+  transform: rotate(-90deg);
+}
+.cb-live .menu-container .el-menu .cb-nav button[disabled] {
+  cursor: not-allowed;
+  color: var(--cb-m) !important;
+  background: transparent !important;
+}
+.cb-live .menu-container .el-menu .cb-theme button.on {
+  font-weight: 600;
+}
+.cb-live .home-wrapper .menu-container {
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--cb-line) transparent;
+}
+.cb-live .home-wrapper .main-container {
+  scrollbar-width: thin;
+  scrollbar-color: var(--cb-line) transparent;
+  box-sizing: border-box;
+}
+.cb-live .home-wrapper .wifi-item-main .ssid-password-box {
+  flex-wrap: nowrap !important;
+  height: auto !important;
+  max-height: none !important;
+  min-width: 0;
+}
+.cb-live .wifi-password,
+.cb-live .ssid-text,
+.cb-live .wifi-item-main .wifi-content {
+  min-width: 0;
+  max-width: 100%;
+}
+.cb-live .wifi-item-wrapper .wifi-icon.is-active,
+.cb-live .wifi-item-wrapper .wifi-icon.is-active span {
+  color: var(--cb-a) !important;
+}
+.cb-live .home-wrapper .wifi-info .tag-box .tag-item,
+.cb-live
+  .router-view
+  :is(.port-badge, .skeleton-badge, .interface-title, .track-method, .el-select__tags-text) {
+  color: var(--cb-teal) !important;
+  background: color-mix(in srgb, var(--cb-teal) 12%, transparent) !important;
+  border-color: transparent !important;
+}
+.cb-live .home-wrapper .wifi-info .tag-box .tag-item span {
+  color: inherit !important;
+}
+.cb-live .home-wrapper .wifi-info .tag-box .channel-tag {
+  background: var(--cb-low) !important;
+  color: var(--cb-a) !important;
+}
+.cb-live .wifi-card-wrapper .wifi-item-header,
+.cb-live .home-wrapper .wifi-item-main .ssid-password-box > div {
+  border-color: var(--cb-line) !important;
+}
+.cb-live .router-view .card-container .card-item:has(.gl-card-wrapper) {
+  background: transparent !important;
+  border: none !important;
+  overflow: visible;
+}
+.cb-live .router-view .title.capitalize,
+.cb-live .router-view .client-header .title {
+  font-weight: 630 !important;
+  font-size: 24px !important;
+  line-height: 1.4 !important;
+  color: var(--cb-t) !important;
+}
+.cb-live
+  .router-view
+  :is(
+    .dnsview-card,
+    .plugin-card,
+    .table-wrapper,
+    .net-port-card,
+    .card-wrapper,
+    .plugin-wrapper .content,
+    .admin-password-card,
+    .mode-card,
+    .el-card
+  ) {
+  background: var(--cb-card) !important;
+  border: 1px solid var(--cb-line) !important;
+  border-radius: 17px !important;
+  box-shadow: 0 9px 27px -22px #02051a38 !important;
+}
+.cb-live .router-view .gl-card-wrapper .card-main,
+.cb-live .router-view .dnsview-main {
+  width: 100% !important;
+  max-width: 840px !important;
+  margin-inline: auto !important;
+}
+.cb-live .home-wrapper .router-view .gl-card-wrapper .header {
+  color: var(--cb-t) !important;
+}
+.cb-live .home-wrapper .router-view :is(.router-visual-wrapper, .gl-card-wrapper, .client-item-wrapper) {
+  isolation: auto;
+}
+.cb-live
+  :is(.gl-btn.primary-type, .el-button--primary, .gl-toggle-item.is-active, .el-pager li.number.active) {
+  background: var(--cb-fill) !important;
+  color: var(--cb-on) !important;
+  border-color: transparent !important;
+}
+.cb-live :is(.gl-btn.primary-type, .el-button--primary) :is(span, i) {
+  color: inherit !important;
+}
+.cb-live :is(.gl-btn, .el-button, .cb-nav button, .el-select-dropdown__item, .gl-dropdown-item) {
+  transition:
+    background-color 0.14s,
+    color 0.14s,
+    border-color 0.14s;
+}
+.cb-live :is(.gl-btn, .el-button):not([disabled], .is-disabled):hover {
+  filter: brightness(1.08);
+  box-shadow: 0 2px 8px #11132415;
+}
+.cb-live :is(.gl-btn, .el-button):not([disabled], .is-disabled):active {
+  filter: brightness(0.91);
+}
+.cb-live :is(.gl-btn, .el-button):is([disabled], .is-disabled) {
+  color: var(--cb-m) !important;
+  background: var(--cb-low) !important;
+  border-color: var(--cb-line) !important;
+  opacity: 1 !important;
+  cursor: not-allowed !important;
+  box-shadow: none !important;
+}
+.cb-live :is(.gl-btn.default-type, .el-button--default):not([disabled], .is-disabled) {
+  color: var(--cb-t) !important;
+  border-color: var(--cb-line) !important;
+  background: var(--cb-chip) !important;
+}
+.cb-live :is(.gl-btn.default-type, .el-button--default):not([disabled], .is-disabled):hover {
+  color: var(--cb-a) !important;
+  background: var(--cb-hover) !important;
+}
+.cb-live :is(.el-input__inner, .el-textarea__inner, .gl-input input, .el-select .el-input__inner) {
+  background: var(--cb-input) !important;
+  color: var(--cb-t) !important;
+  border: 1px solid color-mix(in srgb, var(--cb-m) 38%, transparent) !important;
+  border-radius: 9px !important;
+}
+.cb-live :is(.el-input__inner, .el-textarea__inner, .gl-input input)::placeholder {
+  color: var(--cb-m) !important;
+}
+.cb-live :is(.el-input__inner, .el-textarea__inner, .gl-input input):hover {
+  border-color: var(--cb-m) !important;
+}
+.cb-live :is(.el-input__inner, .el-textarea__inner, .gl-input input):focus,
+.cb-live .el-select .is-focus > .el-input__inner {
+  border-color: var(--cb-ac) !important;
+  box-shadow: 0 0 0 3px var(--cb-low) !important;
+}
+.cb-live .is-error :is(.el-input__inner, .gl-input input, .el-textarea__inner) {
+  border-color: var(--cb-error) !important;
+}
+.cb-live .el-form-item__error,
+.cb-live .el-message--error .el-message__content {
+  color: var(--cb-error) !important;
+}
+.cb-live .is-disabled :is(.el-input__inner, .el-textarea__inner) {
+  color: var(--cb-m) !important;
+  background: var(--cb-chip) !important;
+}
+.cb-live :is(button, [role='menuitem'], a, [tabindex]):focus-visible {
+  outline: 2px solid var(--cb-ac) !important;
+  outline-offset: -2px;
+}
+.cb-live
+  :is(
+    .el-dialog,
+    .el-message-box,
+    .el-drawer,
+    .el-popover,
+    .el-dropdown-menu,
+    .el-select-dropdown,
+    .el-picker-panel,
+    .el-message,
+    .el-notification,
+    .el-autocomplete-suggestion
+  ) {
+  background: var(--cb-hard) !important;
+  color: var(--cb-t) !important;
+  border: 1px solid var(--cb-line) !important;
+  box-shadow: 0 18px 60px #02061738 !important;
+  max-width: calc(100vw - 20px);
+  box-sizing: border-box;
+}
+.cb-live :is(.el-dialog, .el-message-box) {
+  border-radius: 18px !important;
+}
+.cb-live
+  :is(
+    .el-popover,
+    .el-select-dropdown,
+    .el-dropdown-menu,
+    .el-picker-panel,
+    .el-message,
+    .el-notification
+  ) {
+  border-radius: 12px !important;
+}
+.cb-live
+  :is(
+    .el-message-box__title,
+    .el-message-box__content,
+    .el-dialog__title,
+    .el-dialog__body,
+    .el-dialog__footer,
+    .el-drawer__header,
+    .el-drawer__body,
+    .el-dialog__header,
+    .el-form-item__label,
+    .el-empty__description p,
+    .el-loading-text
+  ) {
+  color: var(--cb-t) !important;
+  background: transparent !important;
+  border-color: var(--cb-line) !important;
+}
+.cb-live
+  :is(
+    .gl-dropdown-item,
+    .el-dropdown-menu__item,
+    .el-select-dropdown__item,
+    .el-picker-panel__icon-btn,
+    .el-date-table th,
+    .el-select-dropdown__empty
+  ) {
+  color: var(--cb-t) !important;
+  background: transparent !important;
+}
+.cb-live
+  :is(.el-select-dropdown__item, .gl-dropdown-item, .el-dropdown-menu__item):is(
+    :hover,
+    :focus,
+    .hover,
+    .selected,
+    .is-active
+  ):not(.is-disabled) {
+  color: var(--cb-a) !important;
+  background: var(--cb-hover) !important;
+}
+.cb-live :is(.el-dropdown-menu__item, .el-select-dropdown__item, .gl-dropdown-item).is-disabled {
+  color: var(--cb-m) !important;
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+.cb-live .el-loading-mask {
+  background: color-mix(in srgb, var(--cb-hard) 79%, transparent) !important;
+}
+.cb-live .el-table,
+.cb-live .el-table :is(th, td, tr, .el-table__empty-block) {
+  background: var(--cb-card) !important;
+  border-color: var(--cb-line) !important;
+  color: var(--cb-t) !important;
+}
+.cb-live .el-table .el-table__header th,
+.cb-live .el-table__empty-text {
+  color: var(--cb-m) !important;
+}
+.cb-live .el-table .el-table__body tr:is(.hover-row, :hover) > td {
+  background: var(--cb-hover) !important;
+}
+.cb-live .router-view :is(.badge, .point, .sys-time, .cpu-num):not(.iconfont) {
+  color: var(--cb-a) !important;
+  background: var(--cb-low) !important;
+}
+.cb-live .home-wrapper .el-tabs__item.is-active,
+.cb-live .el-tabs__item:hover {
+  color: var(--cb-a) !important;
+}
+.cb-live .home-wrapper .el-tabs__active-bar {
+  background: var(--cb-ac) !important;
+}
+@media (min-width: 1001px) {
+  .cb-live .home-wrapper > .container > .main-container {
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+  }
+  .cb-live .home-wrapper .menu-container {
+    max-height: calc(100dvh - 28px) !important;
+    height: calc(100dvh - 28px) !important;
+  }
+  .cb-live .home-wrapper .main-container:not(.cb-here) .router-view {
+    padding: 0 34px 28px 36px !important;
+  }
+  .cb-live .home-wrapper .main-container:not(.cb-here) {
+    padding-top: 64px !important;
+  }
+  .cb-live .home-wrapper .main-container:not(.cb-here):has(.clients-wrapper, .wireless-wrapper) {
+    padding-top: 0 !important;
+  }
+  .cb-live .home-wrapper .router-view .title.capitalize {
+    margin-inline: 0 !important;
+    padding-inline: 0 !important;
+  }
+  .cb-live .home-wrapper .wifi-item-main .ssid-password-box {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 10px;
+  }
+  .cb-live .home-wrapper .main-container .wifi-card-main .wifi-item-main {
+    margin-left: 0 !important;
+  }
+  .cb-live .router-view .wifi-item-main .tag-box {
+    height: auto !important;
+    margin-top: 12px !important;
+  }
+}
+@media (max-width: 1150px) and (min-width: 1001px) {
+  .cb-live .home-wrapper .wifi-card-wrapper .wifi-card-main:has(> .wifi-item-wrapper + .wifi-item-wrapper) {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 1000px) {
+  .cb-live .router-view .title.capitalize {
+    font-size: 20px !important;
+  }
+  .cb-live .home-wrapper .main-container .router-view {
+    box-sizing: border-box;
+    padding-inline: 12px !important;
+  }
+  .cb-live .router-view .gl-card-wrapper {
+    border-radius: 14px !important;
+  }
+  .cb-live .home-wrapper .menu-container.menu-control-show {
+    margin: 0 !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    border-radius: 0;
+  }
+  .cb-live .el-dialog,
+  .cb-live .el-message-box {
+    max-width: calc(100vw - 24px) !important;
+  }
+  .cb-live .el-drawer {
+    max-width: 100vw !important;
+  }
+  .cb-live .el-tabs__nav-wrap.is-scrollable .el-tabs__nav-scroll {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .cb-live .router-view .preview-wrapper {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    overflow-x: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cb-live :is(.el-button, .gl-btn, .cb-nav button, .el-dropdown-menu__item) {
+    transition: none;
+  }
+}
+.cb-live .home-wrapper .main-container:has(> .cb-editing) {
+  overflow: hidden !important;
+  padding: 0 !important;
+  min-height: 0 !important;
+}
+.cb-live .cb-editing {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.cb-live.cb-expanded .home-wrapper > .header-container {
+  visibility: hidden;
+}
+@media (max-height: 530px) and (min-width: 1001px) {
+  .cb-live .home-wrapper:has(.cb-editing) > .header-container {
+    visibility: hidden;
+  }
+}
+/* Element UI sets a desktop minimum width on nested menu items. */
+.cb-live .menu-container .el-menu-item-group > ul,
+.cb-live .menu-container .el-menu-item-group .el-menu-item {
+  min-width: 0 !important;
+  width: auto !important;
+  box-sizing: border-box !important;
+  max-width: 100% !important;
+}
+.cb-live .menu-container .el-menu-item-group {
+  min-width: 0 !important;
+  overflow-x: clip;
+}
+.cb-live .menu-container .el-menu-item-group .menu-title {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.cb-live .menu-container .cb-nav .sub > button {
+  border-radius: 10px !important;
+  box-sizing: border-box;
+}
+.cb-live .menu-container .cb-nav .sub > button:is(.selected, :hover, :focus-visible),
+.cb-live:not(.cb-custom) .menu-container .el-menu-item-group .el-menu-item:is(.is-active, :focus-visible) {
+  background: var(--cb-low) !important;
+  color: var(--cb-a) !important;
+}
+.cb-live.cb-custom .menu-container .el-menu .el-submenu.is-opened > .el-submenu__title {
+  background: transparent !important;
+  color: var(--cb-t) !important;
+}
+.cb-live .home-wrapper .gl-btn:is(.is-disabled, [disabled]),
+.cb-live .el-dialog .gl-btn:is(.is-disabled, [disabled]),
+.cb-live .el-drawer .gl-btn:is(.is-disabled, [disabled]) {
+  background: var(--cb-low) !important;
+  color: var(--cb-m) !important;
+  opacity: 1 !important;
+  border-color: var(--cb-line) !important;
+  box-shadow: none !important;
+  cursor: not-allowed !important;
+}
+.cb-live .gl-tips.is-warning,
+.cb-live .gl-tips.is-warning :is(.tips-main, p),
+.cb-live .router-view .caution {
+  background: color-mix(in srgb, var(--cb-warn) 11%, transparent) !important;
+  color: var(--cb-warn) !important;
+}
+.cb-live .gl-tips.is-warning :is(.tips-main, p) {
+  background: transparent !important;
+}
+.cb-live .gl-tips.is-success .tips-main,
+.cb-live .router-view :is(.cpu-temperature.is-normal, .pagination-go span),
+.cb-live .router-visual-wrapper .is-active {
+  color: var(--cb-teal) !important;
+}
+.cb-live .router-visual-wrapper :is(.count, .client-label) {
+  color: var(--cb-m) !important;
+}
+.cb-live .router-visual-wrapper .is-active :is(.count, .client-label) {
+  color: var(--cb-teal) !important;
+}
+.cb-live .home-wrapper .router-view .gl-switch.is-medium .msg {
+  color: var(--cb-on) !important;
+}
+.cb-live .home-wrapper .router-view .gl-switch.is-medium:not(.is-checked) {
+  background: #585f75 !important;
+}
+.cb-live .home-wrapper .router-view .gl-switch.is-medium:not(.is-checked) .msg {
+  color: #fff !important;
+}
+.cb-live
+  .home-wrapper
+  .router-view
+  :is(
+    .ipv6-card,
+    .bridge-content,
+    .plugins-content,
+    .is-card.el-tabs--card,
+    .revert-card,
+    .task-header,
+    .port-rule-header
+  ) {
+  border-radius: 17px !important;
+  background: var(--cb-card) !important;
+  box-shadow: 0 9px 27px -22px #02051a38 !important;
+  border: 1px solid var(--cb-line) !important;
+}
+.cb-live .home-wrapper .router-view .is-card.el-tabs--card > .el-tabs__header {
+  border-radius: 16px 16px 0 0 !important;
+  background: var(--cb-chip) !important;
+}
+.cb-live .home-wrapper .router-view .is-card.el-tabs--card > .el-tabs__content {
+  border-radius: 0 0 16px 16px !important;
+}
+.cb-live
+  .home-wrapper
+  .router-view
+  :is(
+    .multiwan-main,
+    .port-configs-wrapper.main,
+    .ipv6-card > .main,
+    .bridge-content > .main,
+    .edgerouter-main,
+    .parental-control-main,
+    .dmz-main,
+    .adminpw-container,
+    .online-upgrade-wrapper,
+    .time-zone-content,
+    .revert-card > .main
+  ) {
+  width: 100% !important;
+  max-width: 840px !important;
+  margin-inline: auto !important;
+  box-sizing: border-box;
+}
+@media (min-width: 1001px) {
+  .cb-live .home-wrapper > .container > .main-container:not(.cb-here) {
+    margin-top: 68px !important;
+    padding-top: 0 !important;
+    height: calc(100dvh - 68px) !important;
+    max-height: calc(100dvh - 68px) !important;
+  }
+  .cb-live
+    .home-wrapper
+    > .container
+    > .main-container:not(.cb-here)
+    .router-view
+    :is(.clients-wrapper, .wireless-wrapper) {
+    padding-top: 4px !important;
+  }
+  .cb-live .home-wrapper > .container > .main-container:not(.cb-here) .client-header {
+    margin-right: 0 !important;
+  }
+}

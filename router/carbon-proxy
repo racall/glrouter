@@ -1,0 +1,19 @@
+#!/bin/sh /etc/rc.common
+START=98
+STOP=10
+USE_PROCD=1
+start_service(){
+ [ -f /etc/carbon/enabled ] || return 0
+ umask 077
+ /usr/lib/carbon/net seal || return 1
+ /usr/lib/carbon/control render || return 1
+ /usr/lib/carbon/net ready || return 1
+ if [ ! -f /etc/carbon/pending ];then /usr/lib/carbon/net activate || return 1;fi
+ procd_open_instance
+ procd_set_param command /usr/lib/carbon/sing-box run -c /tmp/carbon/runtime.json
+ procd_set_param env GOMEMLIMIT=64MiB GOMAXPROCS=3
+ procd_set_param respawn 3600 4 5
+ procd_set_param term_timeout 4
+ procd_set_param stderr 0
+ procd_close_instance
+}

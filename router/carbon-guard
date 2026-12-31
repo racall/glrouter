@@ -1,0 +1,7 @@
+#!/bin/sh /etc/rc.common
+START=14
+boot(){
+ [ -f /etc/carbon/protected ] || return 0
+ /usr/lib/carbon/net guard || { logger -t carbon 'guard unavailable: blocking IP forwarding'; echo 0 >/proc/sys/net/ipv4/ip_forward; echo 0 >/proc/sys/net/ipv6/conf/all/forwarding; }
+}
+start(){ boot; }

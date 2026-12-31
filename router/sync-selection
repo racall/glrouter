@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+umask 077
+/usr/lib/carbon/control dashboard "$1" "$2" >/dev/null 2>&1
+printf ok

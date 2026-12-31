@@ -1,0 +1,42 @@
+table inet carbon
+delete table inet carbon
+table inet carbon {
+ chain transit {
+  type filter hook forward priority -220; policy accept;
+  iifname "br-*" counter drop
+ }
+ chain early {
+  type filter hook prerouting priority -210; policy accept;
+  iifname "br-*" udp dport {3478-3481, 5349, 19302-19309, 853} counter drop
+  iifname "br-*" tcp dport {3478-3481, 5349, 853} counter drop
+ }
+ chain localin {
+  type filter hook input priority -10; policy accept;
+  iifname "br-*" udp dport 53 counter drop
+  iifname "br-*" tcp dport 53 counter drop
+  iifname != "lo" iifname != "br-*" tcp dport {15453-15457, 19090-19091} counter drop
+  iifname != "lo" iifname != "br-*" udp dport {15453-15457, 19090-19091} counter drop
+ }
+ chain last_hop {
+  type filter hook postrouting priority 110; policy accept;
+  meta mark 0xcb56 oifname != "lo" counter drop
+ }
+ chain localout {
+  type filter hook output priority 10; policy accept;
+  oifname "lo" accept
+  ct status dnat ip daddr 127.0.0.1 tcp dport {15452,15454} counter accept
+  ct status dnat ip daddr 127.0.0.1 udp dport 15452 counter accept
+  meta mark 0xcb56 udp dport 1-65535 counter accept
+  oifname "br-*" ct direction reply accept
+  oifname "br-*" ip daddr 192.168.8.0/24 accept
+  oifname "br-*" ip daddr 224.0.0.0/24 accept
+  # GL kmwan on the active Ethernet uplink uses 8-byte ICMP echo requests.
+  oifname "eth0" ip daddr {223.5.5.5,223.6.6.6,119.29.29.29,182.254.118.118} ip length 28 icmp type echo-request counter accept
+  udp sport 68 udp dport 67 accept
+  oifname "br-*" udp sport 67 udp dport 68 accept
+  ip6 daddr { fe80::/10, ff02::/16 } icmpv6 type {133,134,135,136} accept
+  ip6 daddr { fe80::/10, ff02::/16 } udp sport {546,547} udp dport {546,547} accept
+  # CARBON_EGRESS
+  counter drop
+ }
+}

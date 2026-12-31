@@ -1,0 +1,166 @@
+/*! Adapted from mrjoechen/luci-theme-carbon a43fe4d, Apache-2.0. GL-scoped names and selectors. See Carbon-LICENSE. */
+/* ==========================================================================
+   1. Design tokens
+   ========================================================================== */
+
+html:is(.cb-night,.cb-day) {
+	/* Carbon palette — status & data colours */
+	--cc-blue: #3b82f6;
+	--cc-green: #16a34a;
+	--cc-orange: #e8870b;
+	--cc-red: #e5484d;
+	--cc-purple: #8b5cf6;
+	--cc-teal: #0d9f9b;
+	--cc-indigo: #4f5bea;
+	--cc-pink: #e2367f;
+	--cc-yellow: #eab308;
+	--cc-gray: #8b91a1;
+
+	--cc-green-t: rgba(22, 163, 74, .12);
+	--cc-orange-t: rgba(232, 135, 11, .13);
+	--cc-red-t: rgba(229, 72, 77, .11);
+	--cc-danger: #e5484d;
+	--cc-danger-strong: #cf363c;
+
+	/* Carbon indigo — the one accent used for actions, focus and selection */
+	--cc-accent: #4f5bea;
+	--cc-accent-strong: #3d49d6;
+	--cc-accent-t: rgba(79, 91, 234, .11);
+	--cc-focus: rgba(79, 91, 234, .26);
+	--cc-on-accent: #ffffff;
+
+	/* surfaces */
+	--cc-bg: #f3f4f8;
+	--cc-card: rgba(255, 255, 255, .84);
+	--cc-card-solid: #ffffff;
+	--cc-card-2: rgba(15, 23, 42, .025);
+	--cc-card-edge: rgba(15, 23, 42, .06);
+	--cc-field: #ffffff;
+	--cc-btn-bg: #ffffff;
+	--cc-fill: rgba(15, 23, 42, .06);
+	--cc-fill-2: rgba(15, 23, 42, .035);
+	--cc-hover: rgba(79, 91, 234, .05);
+
+	--cc-text: #1a1f36;
+	--cc-text-2: rgba(26, 31, 54, .62);
+	--cc-text-3: rgba(26, 31, 54, .36);
+
+	--cc-sep: rgba(15, 23, 42, .07);
+	--cc-border: rgba(15, 23, 42, .08);
+	--cc-border-strong: rgba(15, 23, 42, .15);
+
+	--cc-toolbar: rgba(243, 244, 248, .74);
+	--cc-popover: rgba(255, 255, 255, .88);
+
+	--cc-shadow: 0 0 0 1px var(--cc-card-edge), 0 1px 2px rgba(15, 23, 42, .04), 0 10px 28px -18px rgba(30, 41, 90, .22);
+	--cc-shadow-pop: 0 0 0 1px var(--cc-card-edge), 0 22px 50px -14px rgba(30, 41, 90, .3);
+
+	--cc-radius: 18px;
+	--cc-radius-md: 12px;
+	--cc-radius-sm: 10px;
+
+	--cc-font: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", "Microsoft YaHei", "Noto Sans CJK SC", Roboto, sans-serif;
+	--cc-mono: ui-monospace, "SF Mono", SFMono-Regular, "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+	--cc-ease: cubic-bezier(.25, .1, .25, 1);
+
+	--cc-content-max: 1240px;
+
+	color-scheme: light;
+}
+
+html.cb-night {
+	--cc-blue: #60a5fa;
+	--cc-green: #34d399;
+	--cc-orange: #fbb03b;
+	--cc-red: #f87171;
+	--cc-purple: #a78bfa;
+	--cc-teal: #2dd4bf;
+	--cc-indigo: #8b95ff;
+	--cc-pink: #f472b6;
+	--cc-yellow: #facc15;
+	--cc-gray: #9aa1b2;
+
+	--cc-green-t: rgba(52, 211, 153, .14);
+	--cc-orange-t: rgba(251, 176, 59, .15);
+	--cc-red-t: rgba(248, 113, 113, .15);
+	--cc-danger: #dc2626;
+	--cc-danger-strong: #ef4444;
+
+	--cc-accent: #8b95ff;
+	--cc-accent-strong: #aab3ff;
+	--cc-accent-t: rgba(139, 149, 255, .16);
+	--cc-focus: rgba(139, 149, 255, .32);
+	--cc-on-accent: #0e1024;
+
+	--cc-bg: #0c0d12;
+	--cc-card: rgba(24, 26, 34, .8);
+	--cc-card-solid: #181a22;
+	--cc-card-2: rgba(255, 255, 255, .03);
+	--cc-card-edge: rgba(255, 255, 255, .06);
+	--cc-field: rgba(255, 255, 255, .045);
+	--cc-btn-bg: rgba(255, 255, 255, .06);
+	--cc-fill: rgba(255, 255, 255, .08);
+	--cc-fill-2: rgba(255, 255, 255, .05);
+	--cc-hover: rgba(255, 255, 255, .04);
+
+	--cc-text: #e9ebf5;
+	--cc-text-2: rgba(233, 235, 245, .6);
+	--cc-text-3: rgba(233, 235, 245, .32);
+
+	--cc-sep: rgba(255, 255, 255, .07);
+	--cc-border: rgba(255, 255, 255, .08);
+	--cc-border-strong: rgba(255, 255, 255, .15);
+
+	--cc-toolbar: rgba(12, 13, 18, .7);
+	--cc-popover: rgba(30, 32, 42, .9);
+
+	--cc-shadow: 0 0 0 1px var(--cc-card-edge), 0 10px 30px -18px rgba(0, 0, 0, .7);
+	--cc-shadow-pop: 0 0 0 1px var(--cc-card-edge), 0 24px 56px -14px rgba(0, 0, 0, .75);
+
+	color-scheme: dark;
+}
+
+html:is(.cb-night,.cb-day) {
+	--cc-side-w: 264px;
+	--cc-side-w-mini: 76px;
+	--cc-gutter: 12px;
+
+
+	--cc-amb-1: rgba(79, 91, 234, .16);
+	--cc-amb-2: rgba(139, 92, 246, .13);
+	--cc-amb-3: rgba(45, 212, 191, .13);
+
+	--cc-glass: rgba(255, 255, 255, .56);
+	--cc-glass-solid: #f6f7fb;
+	--cc-glass-edge: rgba(255, 255, 255, .8);
+	--cc-glass-line: rgba(15, 23, 42, .07);
+	--cc-glass-shadow: 0 1px 0 rgba(255, 255, 255, .7) inset, 0 18px 50px -12px rgba(30, 41, 90, .22), 0 2px 8px rgba(30, 41, 90, .06);
+	--cc-chip: rgba(255, 255, 255, .7);
+	--cc-chip-edge: rgba(15, 23, 42, .07);
+	--cc-nav-fg: #27304a;
+	--cc-nav-fg-2: rgba(39, 48, 74, .62);
+	--cc-nav-hover: rgba(79, 91, 234, .06);
+	--cc-nav-active-fg: var(--cc-accent-strong);
+	--cc-seg-track: rgba(15, 23, 42, .06);
+	--cc-seg-thumb: #ffffff;
+}
+html.cb-night {
+	--cc-amb-1: rgba(37, 99, 235, .26);
+	--cc-amb-2: rgba(124, 58, 237, .22);
+	--cc-amb-3: rgba(20, 184, 166, .12);
+
+	--cc-glass: rgba(26, 28, 36, .58);
+	--cc-glass-solid: #16171d;
+	--cc-glass-edge: rgba(255, 255, 255, .08);
+	--cc-glass-line: rgba(255, 255, 255, .07);
+	--cc-glass-shadow: 0 1px 0 rgba(255, 255, 255, .06) inset, 0 18px 50px -10px rgba(0, 0, 0, .6);
+	--cc-chip: rgba(255, 255, 255, .06);
+	--cc-chip-edge: rgba(255, 255, 255, .07);
+	--cc-nav-fg: #e7e9f3;
+	--cc-nav-fg-2: rgba(231, 233, 243, .58);
+	--cc-nav-hover: rgba(255, 255, 255, .06);
+	--cc-nav-active-fg: var(--cc-accent-strong);
+	--cc-seg-track: rgba(255, 255, 255, .07);
+	--cc-seg-thumb: rgba(255, 255, 255, .16);
+}
+

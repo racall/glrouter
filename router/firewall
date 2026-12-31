@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+B=/usr/lib/carbon
+D=/etc/carbon
+[ -e "$D/protected" ] || exit 0
+if [ ! -f "$D/enabled" ] || [ -e "$D/pending" ];then exec "$B/net" seal;fi
+if "$B/net" verify 2>/dev/null && cmp -s /tmp/carbon/live.nft /tmp/carbon/active.nft;then exit 0;fi
+"$B/net" seal
+"$B/net" ready
+[ ! -f "$D/pending" ] && [ -e "$D/enabled" ] && [ -f /tmp/carbon/runtime.json ] || exit 0
+"$B/net" activate
