@@ -77,7 +77,7 @@ if arg[2]=="profile" then print(json.encode(profile));return end
 keys(profile.log,"level");keys(profile.rules,"direct_suffix direct_cidr")
 assert(({warn=true,info=true,error=true,debug=true})[profile.log.level])
 local nodes=profile.outbounds
-assert(type(nodes)=="table" and #nodes>=1 and #nodes<=40)
+assert(type(nodes)=="table" and #nodes>=1)
 local mode,argtag=arg[2],arg[3]
 assert(mode=="global" or mode=="rule" or mode=="direct")
 local base=arg[0]:match("^(.*)/") or "."
@@ -117,11 +117,11 @@ if not found then os.exit(13) end
 local test=arg[4]=="test"
 local root=arg[5]
 local function array(a,max)
- assert(type(a)=="table" and #a<=max)
+ assert(type(a)=="table" and (not max or #a<=max))
  for i in pairs(a) do assert(type(i)=="number" and i>=1 and i<=#a) end
  return a
 end
-array(nodes,40)
+array(nodes)
 local custom,cidrs={},{}
 for _,d in ipairs(array(profile.rules.direct_suffix,3000)) do
  d=text(d,253):lower()

@@ -1,11 +1,11 @@
 #!/bin/sh
-# GLRouter v1.0.2 — GL-MT3600BE 4.9.2 / CN only
+# GLRouter v1.0.3 — GL-MT3600BE 4.9.2 / CN only
 set -eu
 umask 077
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 fail(){ echo "停止安装。$*" >&2;exit 1; }
 test "$(id -u)" = 0 || fail "需要在路由器的 root SSH 终端执行。"
-echo 'GLRouter 1.0.2  ·  GL-MT3600BE  ·  4.9.2 CN'
+echo 'GLRouter 1.0.3  ·  GL-MT3600BE  ·  4.9.2 CN'
 echo '检查机型、固件和依赖…'
 test "$(cat /tmp/sysinfo/board_name)" = glinet,gl-mt3600be || fail "型号不匹配。"
 test "$(uname -m)" = aarch64 && test "$(uname -r)" = 5.4.281 && test "$(cat /etc/glversion)" = 4.9.2 || fail "仅支持已核验的 4.9.2 固件及内核。"
@@ -82,8 +82,8 @@ W=$(mktemp -d /tmp/glrouter.XXXXXX)
 trap 'cd /;case "$W" in /tmp/glrouter.??????) rm -rf "$W";;esac' EXIT
 trap 'exit 1' INT TERM HUP
 cd "$W"
-echo '下载 GLRouter v1.0.2，校验插件、代理规则、面板和核心…'
-(ulimit -f 8192;curl -q -4 -fSL --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 150 --max-filesize 4194304 --retry 2 --progress-bar https://github.com/racall/glrouter/releases/download/v1.0.2/carbon.tar.gz -o bundle)
+echo '下载 GLRouter v1.0.3，校验插件、代理规则、面板和核心…'
+(ulimit -f 8192;curl -q -4 -fSL --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 150 --max-filesize 4194304 --retry 2 --progress-bar https://github.com/racall/glrouter/releases/download/v1.0.3/carbon.tar.gz -o bundle)
 echo '@BUNDLE@  bundle' |sha256sum -c - || fail "定制包摘要不符。"
 busybox tar -xzf bundle
 sh prepare

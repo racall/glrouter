@@ -101,22 +101,22 @@ function drawImport(kind){
     row('<small>'+(sub?(current.firstRun?'首次通过原厂网络读取，保存后再确认启用。':'通过当前模式读取公网 HTTPS 订阅。仅保存所选节点，不保存链接。'):'支持分享链接、Base64、sing-box JSON 和 Clash YAML。')+'</small>',btn('preview','解析预览','arrow-right','primary'))+
     '<div class="import-status" role="status"></div>','import-source')+
     '<div id="preview"></div>'+
-    '<details><summary>支持的节点与导入范围</summary><p>Shadowsocks、VLESS、VMess、Trojan、Hysteria / Hysteria2、TUIC、AnyTLS、HTTP(S)、SOCKS、Naive、SSH、Snell、ShadowTLS。仅导入兼容的单服务器参数。保留中文名称，重复名称自动编号。域名在保存时解析并固定为公网 IPv4。SSH 要求主机公钥。</p><p>上限 512 KiB，每份配置最多 40 个节点。保留本机路由、DNS、日志与自定义规则。AnyTLS 始终验证服务器证书。多端口跳跃和外部插件不导入。请只使用可信链接。</p></details>','imports'))
+    '<details><summary>支持的节点与导入范围</summary><p>Shadowsocks、VLESS、VMess、Trojan、Hysteria / Hysteria2、TUIC、AnyTLS、HTTP(S)、SOCKS、Naive、SSH、Snell、ShadowTLS。仅导入兼容的单服务器参数。保留中文名称，重复名称自动编号。域名在保存时解析并固定为公网 IPv4。SSH 要求主机公钥。</p><p>订阅上限 512 KiB、1500 条，生成的配置不超过 128 KiB。保留本机路由、DNS、日志与自定义规则。AnyTLS 始终验证服务器证书。多端口跳跃和外部插件不导入。请只使用可信链接。</p></details>','imports'))
   q('#source',root).oninput=()=>{importer.parsed=null;q('#preview',root).replaceChildren();q('.import-status',root).textContent=''}
 }
 function showPreview(parsed){
-  const existing=importer.state.savedCount, size=parsed.items.length
-  const dest=(importer.state.firstRun||importer.kind==='links')&&existing<40?'append':'new'
+  const size=parsed.items.length
+  const dest=importer.state.firstRun||importer.kind==='links'?'append':'new'
   const list=parsed.items.map(({node:n,name},i)=>{
     const weak=(['vless','http','socks'].includes(n.type)&&!n.tls)||n.type==='vmess'&&['none','zero'].includes(n.security)&&!n.tls
-    return '<label class="pick"><input type="checkbox" value="'+i+'" '+(i<(dest==='new'?40:40-existing)?'checked':'')+'><span><b>'+esc(name||n.type+' '+(i+1))+'</b><small>'+esc(n.server)+' · '+n.server_port+'</small></span><small class="'+(weak?'caution':'')+'">'+esc(n.type.toUpperCase())+(weak?' · 明文风险':'')+'</small></label>'
+    return '<label class="pick"><input type="checkbox" value="'+i+'" checked><span><b>'+esc(name||n.type+' '+(i+1))+'</b><small>'+esc(n.server)+' · '+n.server_port+'</small></span><small class="'+(weak?'caution':'')+'">'+esc(n.type.toUpperCase())+(weak?' · 明文风险':'')+'</small></label>'
   }).join('')
   const strict=parsed.items.filter(x=>x.verifyOverride).length
   const issues=[...parsed.errors].map(([r,c])=>esc(r)+' × '+c).join('　')
   q('#preview',root).innerHTML=section(title('server','可用节点 · '+size,size?btn('invert','清空选择'):'')+
     (strict?div(strict+' 个 AnyTLS 节点已保留证书校验。证书无效时将无法连接。','muted'):'')+
     (issues?div(issues,'caution'):'')+(size?div(list,'picks')+
-    '<div class="destination"><label>保存方式<select id="destination"><option value="new">另存为新配置</option><option value="append" '+(existing>=40?'disabled':'')+'>追加到当前配置</option></select></label><label id="name-field">配置名称<input id="profile-name" maxlength="32" placeholder="例如　日常线路" autocomplete="off"></label></div>'+
+    '<div class="destination"><label>保存方式<select id="destination"><option value="new">另存为新配置</option><option value="append">追加到当前配置</option></select></label><label id="name-field">配置名称<input id="profile-name" maxlength="32" placeholder="例如　日常线路" autocomplete="off"></label></div>'+
     row('<small id="count"></small>',btn('accept-nodes','校验并保存','save','primary')):''),'import-result')
   if(!size)return
   const select=q('#destination',root)
@@ -124,11 +124,10 @@ function showPreview(parsed){
   if(importer.state.firstRun){select.value='append';select.disabled=true;select.selectedOptions[0].textContent='保存到默认配置'}
   const update=()=>{
     const count=q('.picks',root).querySelectorAll(':checked').length
-    const max=select.value==='new'?40:40-existing
-    q('#count',root).textContent='已选 '+count+' / '+max+' 个可添加节点'
-    q('[data-do=accept-nodes]',root).disabled=!count||count>max
+    q('#count',root).textContent='已选 '+count+' / '+size+' 个节点'
+    q('[data-do=accept-nodes]',root).disabled=!count
     q('#name-field',root).hidden=select.value!=='new'
-    q('[data-do=invert]',root).textContent=count?'清空选择':'选择前 '+Math.min(size,max)+' 个'
+    q('[data-do=invert]',root).textContent=count?'清空选择':'全选'
   }
   select.onchange=update;q('.picks',root).onchange=update;update()
 }
@@ -140,8 +139,8 @@ async function importAction(k){
   const status=q('.import-status',root)
   if(k==='invert'){
     const list=[...q('.picks',root).querySelectorAll('input')]
-    const count=list.some(x=>x.checked)?0:q('#destination',root).value==='new'?40:40-ctx.state.savedCount
-    list.forEach((x,i)=>x.checked=i<count);q('.picks',root).onchange();return
+    const selectAll=!list.some(x=>x.checked)
+    list.forEach(x=>x.checked=selectAll);q('.picks',root).onchange();return
   }
   if(!['preview','accept-nodes'].includes(k))return
   source.disabled=true
@@ -172,14 +171,14 @@ async function importAction(k){
     const list=[...q('.picks',root).querySelectorAll(':checked')].map(el=>ctx.parsed.items[Number(el.value)])
     const fresh=q('#destination',root).value==='new', name=q('#profile-name',root).value.trim()
     if(fresh&&(!name||/[<>\r\n]/.test(name)))throw Error('请填写有效的配置名称。')
-    if(!list.length||list.length>40)throw Error('每份配置最多 40 个节点。')
+    if(!list.length)throw Error('请至少选择一个节点。')
     if(list.some(({node:n})=>!n.tls&&['socks','http','vless','vmess'].includes(n.type))&&!await ask('所选节点包含无 TLS 连接','部分协议可能明文传输内容或凭据。请确认来源和线路安全。','继续'))return
     const file=await rpc('get_config',{version:'saved'})
     if(file.ref!==ctx.state.saved||file.profile!==ctx.state.profile)throw Error('当前配置已更改，请重新进入导入页面。')
     const obj=JSON.parse(file.content)
     if(fresh)obj.outbounds=[]
     if(ctx.state.firstRun&&list.some(x=>x.lookup)&&!await ask('通过当前网络解析节点域名？','代理尚未启用，将使用当前网络的 DNS。','解析'))return
-    const hosts=new Map(),tags=new Set([...obj.outbounds.map(n=>n.tag),'direct','Proxy','GLOBAL'])
+    const hosts=new Map(),nextIndex=new Map(),tags=new Set([...obj.outbounds.map(n=>n.tag),'direct','Proxy','GLOBAL'])
     const signature=n=>JSON.stringify(n,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).filter(([key])=>key!=='tag').sort(([a],[b])=>a.localeCompare(b))):v)
     const existing=new Set(obj.outbounds.map(signature))
     let added=0
@@ -194,14 +193,14 @@ async function importAction(k){
       existing.add(signature(n))
       const label=item.name?.trim()
       const base=label&&!/[<>\x00-\x1f\x7f]/.test(label)&&new Blob([label]).size<=90?label:n.type==='shadowsocks'?'ss':n.type
-      let tag=base,idx=1
+      let tag=base,idx=nextIndex.get(base)||1
       while(tags.has(tag)||tag===n.type||tag==='ss')tag=base+'-'+String(idx++).padStart(2,'0')
+      nextIndex.set(base,idx)
       n.tag=tag;tags.add(tag);obj.outbounds.push(n);added++
     }
     if(!added)throw Error('所选节点已存在。')
-    if(obj.outbounds.length>40)throw Error('节点总数不能超过 40。')
     const content=JSON.stringify(obj,null,2)
-    if(new Blob([content]).size>131072)throw Error('生成的配置超过 128 KiB。')
+    if(new Blob([content]).size>131072)throw Error('配置超过 128 KiB，请减少所选节点或分成多份配置。')
     if(ctx!==importer||active!=='nodes')return
     status.textContent='正在进行核心配置检查…'
     const res=await rpc('update',{action:fresh?'new_profile':'save',name,current:file.profile,ref:file.ref,content})
