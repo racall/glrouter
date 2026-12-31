@@ -95,13 +95,13 @@ function drawImport(kind){
   show(div(section(
     title('layers','导入节点',badge(current.profileName||'默认配置',false))+
     div(seg({url:'订阅链接',links:'节点链接',file:'本地文件'},kind,'input:'),'import-tabs')+
-    (sub?'<label>订阅地址<input id="source" type="password" inputmode="url" maxlength="4096" placeholder="https://…" autocomplete="off" spellcheck="false"></label>':
+    (sub?'<label>订阅地址<input id="source" type="url" inputmode="url" autocapitalize="off" autocorrect="off" maxlength="4096" placeholder="https://…" autocomplete="off" spellcheck="false"></label>':
     kind==='links'?'<label>节点链接<textarea id="source" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ss://…&#10;vless://…&#10;每行一个链接"></textarea></label>':
     '<label>选择配置文件<input id="source" type="file" accept=".json,.yaml,.yml,.txt,.conf"></label>')+
     row('<small>'+(sub?(current.firstRun?'首次通过原厂网络读取，保存后再确认启用。':'通过当前模式读取公网 HTTPS 订阅。仅保存所选节点，不保存链接。'):'支持分享链接、Base64、sing-box JSON 和 Clash YAML。')+'</small>',btn('preview','解析预览','arrow-right','primary'))+
     '<div class="import-status" role="status"></div>','import-source')+
     '<div id="preview"></div>'+
-    '<details><summary>支持的节点与导入范围</summary><p>Shadowsocks、VLESS、VMess、Trojan、Hysteria / Hysteria2、TUIC、AnyTLS、HTTP(S)、SOCKS、Naive、SSH、Snell、ShadowTLS。仅导入兼容的单服务器参数。保留中文名称，重复名称自动编号。域名在保存时解析并固定为公网 IPv4。SSH 要求主机公钥。</p><p>上限 512 KiB，每份配置最多 40 个节点。保留本机路由、DNS、日志与自定义规则。跳过证书验证、多端口跳跃和外部插件不导入。请只使用可信链接。</p></details>','imports'))
+    '<details><summary>支持的节点与导入范围</summary><p>Shadowsocks、VLESS、VMess、Trojan、Hysteria / Hysteria2、TUIC、AnyTLS、HTTP(S)、SOCKS、Naive、SSH、Snell、ShadowTLS。仅导入兼容的单服务器参数。保留中文名称，重复名称自动编号。域名在保存时解析并固定为公网 IPv4。SSH 要求主机公钥。</p><p>上限 512 KiB，每份配置最多 40 个节点。保留本机路由、DNS、日志与自定义规则。AnyTLS 始终验证服务器证书。多端口跳跃和外部插件不导入。请只使用可信链接。</p></details>','imports'))
   q('#source',root).oninput=()=>{importer.parsed=null;q('#preview',root).replaceChildren();q('.import-status',root).textContent=''}
 }
 function showPreview(parsed){
@@ -111,8 +111,10 @@ function showPreview(parsed){
     const weak=(['vless','http','socks'].includes(n.type)&&!n.tls)||n.type==='vmess'&&['none','zero'].includes(n.security)&&!n.tls
     return '<label class="pick"><input type="checkbox" value="'+i+'" '+(i<(dest==='new'?40:40-existing)?'checked':'')+'><span><b>'+esc(name||n.type+' '+(i+1))+'</b><small>'+esc(n.server)+' · '+n.server_port+'</small></span><small class="'+(weak?'caution':'')+'">'+esc(n.type.toUpperCase())+(weak?' · 明文风险':'')+'</small></label>'
   }).join('')
+  const strict=parsed.items.filter(x=>x.verifyOverride).length
   const issues=[...parsed.errors].map(([r,c])=>esc(r)+' × '+c).join('　')
   q('#preview',root).innerHTML=section(title('server','可用节点 · '+size,size?btn('invert','清空选择'):'')+
+    (strict?div(strict+' 个 AnyTLS 节点已保留证书校验。证书无效时将无法连接。','muted'):'')+
     (issues?div(issues,'caution'):'')+(size?div(list,'picks')+
     '<div class="destination"><label>保存方式<select id="destination"><option value="new">另存为新配置</option><option value="append" '+(existing>=40?'disabled':'')+'>追加到当前配置</option></select></label><label id="name-field">配置名称<input id="profile-name" maxlength="32" placeholder="例如　日常线路" autocomplete="off"></label></div>'+
     row('<small id="count"></small>',btn('accept-nodes','校验并保存','save','primary')):''),'import-result')
@@ -164,7 +166,7 @@ async function importAction(k){
       try{parsed=await nodeLines(raw)}catch(e){throw Error(e.safe?e.message:'订阅内容格式不正确。请检查链接或文件。')}
       if(ctx!==importer||active!=='nodes')return
       ctx.parsed=parsed;status.textContent='';showPreview(parsed)
-      if(parsed.items.length)source.value=''
+      if(parsed.items.length&&ctx.kind!=='url')source.value=''
       return
     }
     const list=[...q('.picks',root).querySelectorAll(':checked')].map(el=>ctx.parsed.items[Number(el.value)])

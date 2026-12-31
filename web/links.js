@@ -10,6 +10,7 @@ function unshare(line) {
   const proto = scheme.toLowerCase()
   if (!tail || line.length > 8192) rejectLink('链接无效')
   const type = ({ss:'shadowsocks',hy2:'hysteria2',hy:'hysteria',socks4:'socks',socks4a:'socks',socks5:'socks',https:'http','naive+https':'naive','naive+quic':'naive'})[proto] || proto
+  if (type==='ssr') rejectLink('不支持 SSR')
   if (!supported.includes(type)) rejectLink('不支持的协议')
   if (type === 'vmess' && !tail.includes('@')) {
     const o = JSON.parse(decode64(tail.split('#')[0]))
@@ -30,11 +31,11 @@ function unshare(line) {
   const [user,pass='']=login.split(/:(.*)/s)
   const q=new URLSearchParams(query||'')
   if (q.get('plugin') || q.get('mport') || q.get('ports') || q.get('pinSHA256') || q.get('pinSHA256Cert') || q.get('ech') || q.get('pqv') || q.get('encryption') && q.get('encryption')!=='none') rejectLink('需要额外插件、多端口或不兼容的加密参数')
-  if (['allowInsecure','insecure','skip-cert-verify'].some(k=>/^(1|true)$/i.test(q.get(k)))) rejectLink('要求跳过证书校验')
+  const skipVerify=['allowInsecure','allow_insecure','insecure','skip-cert-verify'].some(k=>q.getAll(k).some(v=>/^(1|true)$/i.test(v)))
   const tls=q.get('security')
   if (tls && !['tls','reality','none','auto','zero','chacha20-poly1305','aes-128-gcm'].includes(tls)) rejectLink('未知加密设置')
   const protoTransport=['vless','vmess','trojan'].includes(type)
-  return { type,name:decodeURIComponent(label||''),server:m[1], port:m[2]||({https:443,http:80,ssh:22,socks:1080,socks5:1080,socks4:1080,socks4a:1080,hy2:443,hysteria2:443,tuic:443,trojan:443,anytls:443,naive:443,'naive+https':443,'naive+quic':443})[proto],
+  return { type,'skip-cert-verify':skipVerify,name:decodeURIComponent(label||''),server:m[1], port:m[2]||({https:443,http:80,ssh:22,socks:1080,socks5:1080,socks4:1080,socks4a:1080,hy2:443,hysteria2:443,tuic:443,trojan:443,anytls:443,naive:443,'naive+https':443,'naive+quic':443})[proto],
     username:user,password:type==='hysteria' ? q.get('auth')||login : ['shadowsocks','tuic','socks','http','naive','ssh'].includes(type) ? pass : login,
     uuid:user,method:user,version:q.get('version')||(type==='socks'?proto.replace('socks','')||'5':type==='snell'?'4':'3'),tls:tls==='tls'||tls==='reality'||proto==='https',
     servername:q.get('sni')||q.get('peer')||q.get('serverName'), fp:q.get('fp'), alpn:q.get('alpn'),
@@ -47,8 +48,12 @@ function unshare(line) {
 function normalizeNode(o) {
   if (!o||typeof o!=='object') rejectLink('节点格式不正确')
   const type=({ss:'shadowsocks',socks5:'socks',hy2:'hysteria2'})[o.type]||o.type
+  if (type==='ssr') rejectLink('不支持 SSR')
   if (!supported.includes(type)) rejectLink('非单节点出站或不支持的协议')
-  if (o.plugin || o.detour || o.server_ports || o['dialer-proxy'] || o.tls?.insecure || o['skip-cert-verify'] || o['client-fingerprint']==='unsafe' || o.tls?.certificate || o.tls?.certificate_path || o.tls?.certificate_public_key_sha256 || o.tls?.ech?.enabled || o.tls?.client_certificate || o.realm || o.multiplex?.enabled) rejectLink('包含受限制的连接或证书参数')
+  // Keep the hint outside the outbound. Only the verified TLS form is constructed.
+  const verifyOverride=[o['skip-cert-verify'],o.tls?.insecure,o.insecure].some(v=>v!=null&&!/^(0|false|)$/i.test(String(v)))
+  if (verifyOverride && type!=='anytls') rejectLink('要求跳过证书校验')
+  if (o.plugin || o.detour || o.server_ports || o['dialer-proxy'] || o['client-fingerprint']==='unsafe' || o.tls?.certificate || o.tls?.certificate_path || o.tls?.certificate_public_key_sha256 || o.tls?.ech?.enabled || o.tls?.client_certificate || o.realm || o.multiplex?.enabled) rejectLink('包含受限制的连接或证书参数')
   const server=String(o.server||'').toLowerCase(), port=Number(o.server_port??o.port)
   if (server.length>253 || !/^[a-z\d.-]+$/.test(server) || !Number.isInteger(port) || port<1 || port>65535) rejectLink('服务器或端口不正确')
   const ip=/^\d+(\.\d+){3}$/.test(server)
@@ -104,7 +109,7 @@ function normalizeNode(o) {
     else if(!['tcp','raw'].includes(transport)) rejectLink('不支持此传输方式')
   }
   if (n.flow && (!n.tls || n.flow!=='xtls-rprx-vision')) rejectLink('Vision 需要 TLS 或 Reality')
-  return {node:n,name:String(o.name||o.tag||'').replace(/[\x00-\x1f]/g,'').slice(0,70),lookup:!ip}
+  return {node:n,verifyOverride,name:String(o.name||o.tag||'').replace(/[\x00-\x1f]/g,'').slice(0,70),lookup:!ip}
 }
 async function nodeLines(raw) {
   if(new Blob([raw]).size>524288)rejectLink('文件超过 512 KiB')
@@ -117,7 +122,7 @@ async function nodeLines(raw) {
   } else if(/^\s*proxies\s*:/m.test(s)){
     await yamlLib()
     all=window.jsyaml.load(s,{schema:window.jsyaml.JSON_SCHEMA,maxAliasCount:0}).proxies
-  } else all=s.split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&!x.startsWith('#'))
+  } else all=s.split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&!x.startsWith('#')&&!/^(REMARKS|STATUS)\s*[:=]/i.test(x))
   if(!Array.isArray(all)||!all.length||all.length>1500)rejectLink('内容为空或超过 1500 条')
   const items=[], errors=new Map()
   const fail=reason=>errors.set(reason,(errors.get(reason)||0)+1)

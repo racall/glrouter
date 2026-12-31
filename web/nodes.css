@@ -5,7 +5,7 @@
 .imports label,.profile-dialog label{display:grid;gap:8px;font-size:13px;color:var(--m);min-width:0}
 .imports :is(input:not([type=checkbox]),textarea,select),.profile-dialog select{width:100%;display:block;min-width:0;box-sizing:border-box;outline:none;padding:11px 13px;background:var(--code);color:var(--t);border:1px solid var(--border);border-radius:10px;line-height:1.5;font:inherit}
 .imports :is(input,textarea,select):focus,.profile-dialog select:focus {border-color:var(--a);box-shadow:0 0 0 3px var(--sky)}
-.imports textarea {resize:vertical;-webkit-text-security:disc}
+.imports textarea {resize:vertical}
 .imports input[type=checkbox]{accent-color:var(--a);width:17px;height:17px}
 .imports .row{gap:12px;flex-wrap:wrap}
 .imports small,.imports details{color:var(--m);font-size:13px;line-height:1.65}

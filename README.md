@@ -2,12 +2,12 @@
 
 在原厂 GL 管理面板上安装 Carbon 界面、个性化和 sing-box。安装器在路由器本机运行。无需电脑端安装包、GitHub 账号或预装其他脚本。
 
-## 一条命令安装 v1.0.1
+## 一条命令安装 v1.0.2
 
 仅供 **GL-MT3600BE 原厂 4.9.2 CN** 新机，内核 5.4.281，aarch64_cortex-a53。先完成原厂初始化并设置管理员密码。以有线 WAN（eth0）联网，保留默认 LAN 192.168.8.1/24 和 br-lan。从 LAN 口或受信任的本地 Wi-Fi 通过 SSH 以 root 登录路由器，粘贴整行。
 
 ```sh
-f=$(mktemp /tmp/glrouter.XXXXXX) && curl -qfL --proto '=https' --proto-redir '=https' https://github.com/racall/glrouter/releases/download/v1.0.1/install.sh -o "$f" && echo "bdcc3e8aace7932a2c43965284db84b0156eb281285346fd83dbce5daa53a9b1  $f" | sha256sum -c - && sh "$f"
+f=$(mktemp /tmp/glrouter.XXXXXX) && curl -qfL --proto '=https' --proto-redir '=https' https://github.com/racall/glrouter/releases/download/v1.0.2/install.sh -o "$f" && echo "8a4f0a8e170c16e90160c1e6da27e9546e8f98d68392d6f98695024ba5bf425c  $f" | sha256sum -c - && sh "$f"
 ```
 
 - 需要能通过 IPv4 和 HTTPS 访问 GitHub、Release 资源、raw.githubusercontent.com 及 codeload.github.com。校准时间，预留约 160 MiB 可写空间、110 MiB 可用内存及 65 MiB 临时空间。
@@ -18,7 +18,7 @@ f=$(mktemp /tmp/glrouter.XXXXXX) && curl -qfL --proto '=https' --proto-redir '=h
 ## 首次使用
 
 1. 刷新 [原厂管理地址](http://192.168.8.1/)，登录后打开「代理 → 订阅与节点」。首次安装只有默认配置和四份分流规则，没有节点、订阅、旧机密码或密钥。API 密钥在本机随机生成。
-2. 可粘贴节点、导入本地文件或读取公网 HTTPS 订阅。首次读取订阅、解析域名需明确允许使用当前网络，可能暴露真实公网出口。订阅要求直接返回内容，不跟随跳转。仅保存所选节点，不保存订阅地址。每份配置最多 40 个节点。
+2. 可粘贴节点、导入本地文件或读取公网 HTTPS 订阅。首次读取订阅、解析域名需明确允许使用当前网络，可能暴露真实公网出口。订阅要求直接返回内容，不跟随跳转。订阅和节点链接以明文显示，请勿分享含凭据的截图。仅保存所选节点，不保存订阅地址。AnyTLS 支持 Clash YAML 和 Base64 节点订阅。即使订阅请求跳过证书校验，导入器仍会要求验证服务器证书。SSR 条目会单独跳过。每份配置最多 40 个节点。
 3. 请把可用节点放在首位。首次保存会检查全局、规则和直连模式，**确认开启前保持原厂联网**。确认后使用第一个节点、全局模式并启用开机自启。校验配置不代表节点可以联网。请实测网页、DNS 和控制面板。
 4. 「核心管理」支持检查和手动更新适配核心、显示下载进度、确认切换配置。「配置编辑」打开时格式化正式配置，策略字段受保护。「控制面板」使用现有管理员登录态。首次打开若显示 Connect，使用当前站点的默认连接即可。
 5. 全局模式下受管流量走所选节点。规则和直连模式可能显示真实出口。启用后有断网保护，关闭核心仍阻断直连。需要恢复直连时在核心管理中明确解除保护。此方案限制受管 IPv6 外网转发，部分实时通信和多 WAN、VPN 等组合未经验证。请勿更改默认网段或叠加其他透明代理。
