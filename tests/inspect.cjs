@@ -3,7 +3,7 @@ const text=file=>fs.readFileSync(file,'utf8')
 const bar={dataset:{}},box={isConnected:true,append(el){this.details=el}}
 let stamp=600, running=true, delay=410, calls=0
 const scope={root:{},active:'home',statusNames:{global:'全局'},q:(s,node)=>s==='#protection'?bar:s==='#live-lines'?box:node?.details,
- document:{createElement:()=>({})},btn:k=>k,div:s=>s,flex:s=>s,esc:x=>String(x).replaceAll('<','&lt;'),
+ window:{addEventListener(){}},document:{addEventListener(){},createElement:()=>({})},btn:k=>k,div:s=>s,flex:s=>s,esc:x=>String(x).replaceAll('<','&lt;'),
  rpc:async(k,a)=>{
   assert.equal(k,'get_status');assert.equal(a.inspect,'lines');calls++
   return {clock:660,when:new Date(stamp*1000).toISOString(),delay,confirmed:running,mode:'global',selected:'<demo>',
@@ -32,3 +32,12 @@ vm.runInNewContext('let info;'+text('web/inspect.js'),scope)
  assert(!/rpc\('update'/.test(text('web/inspect.js')))
  console.log('Read-only process fields, privacy, protection, first run and stale results OK')
 })().catch(e=>{console.error(e);process.exitCode=1})
+
+const line={running:true,mode:'global',healthKey:'sample'}
+vm.runInNewContext("flagKey='sample';showFlag('pass',495)",scope)
+assert.equal(scope.currentDelay(line),'495 ms')
+assert.equal(scope.currentDelay({...line,healthKey:'other'}),'检测中…')
+assert.equal(scope.currentDelay({...line,mode:'direct'}),'')
+assert.equal(scope.currentDelay({...line,running:false}),'')
+scope.showFlag('fail')
+assert.equal(scope.currentDelay(line),'检测失败')

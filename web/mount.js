@@ -47,6 +47,7 @@ function install() {
     main = q('.home-wrapper .main-container')
   if (!wrap || !main || !menu) {
     if (host && !host.isConnected) {
+      stopFlag()
       clearInterval(timer)
       active = ''
       host = null
@@ -200,6 +201,7 @@ function install() {
     if (key && !dialog) perform(key)
   })
   appearance()
+  stopFlag();flagKey=undefined;showFlag('pending');queueFlag(250)
   startPage()
 }
 document.addEventListener(

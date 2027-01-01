@@ -70,3 +70,8 @@ main.v2 .inspect .proc-scroll{min-height:50px;flex:1 1 auto}
 @media(min-width:601px){.inspect th .mini{display:none}}
 .inspect th span.mini,.inspect th span.full{width:auto;color:inherit}
 .inspect th .arr:empty{width:0}
+
+main.v2 .pair .current-path{display:flex;align-items:baseline;min-width:0;max-width:75%}
+.current-path span:first-child{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#current-delay{flex:none;font-variant-numeric:tabular-nums}
+#current-delay:not(:empty)::before{content:'·';margin:0 .38em}

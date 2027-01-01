@@ -132,7 +132,7 @@ async function perform(k) {
     } else {
       const opt = {
         reload: ['重载已保存的配置？', '连接可能短暂中断。配置检查失败将保留当前运行版本。'],
-        stop: ['关闭代理？', '停止核心并取消开机自启。仍阻断外网直连，本地管理可用。', '停止并保留保护'],
+        'stop-direct': ['关闭代理并恢复直连？', '将停止代理、关闭开机自启并解除断网保护。联网设备将使用真实公网出口，现有连接可能中断。', '关闭并直连'],
         release: ['解除断网保护？', '设备将可直接访问外网，使用真实公网出口。', '解除并直连'],
         start: ['开启代理？', info.firstRun?'将使用首个节点「'+info.firstNode+'」并启用开机自启。故障时阻断直连。':'加载已保存配置并启用开机自启。当前模式为' + statusNames[info.mode] + '。'],
         restart: ['重启代理？', '保持当前节点和已生效配置，连接将短暂中断。'],
@@ -140,12 +140,13 @@ async function perform(k) {
       if (!opt[k] || !(await ask(...opt[k]))) return
     }
     message('操作执行中…')
+    if(k==='stop-direct')a.confirmDirect=true
     await rpc('update', a)
     old = null
     series = []
     lastRate = null
     lastProtection=0
-    message('操作成功。')
+    message(k==='stop-direct'?'代理已关闭，已恢复直连。':'操作成功。')
   } catch (e) {
     message('')
     await error(e)

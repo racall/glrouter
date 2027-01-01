@@ -208,8 +208,57 @@ local function line_snapshot(raw)
  end
  return out
 end
+-- Use only the active selector, never a client-supplied destination.
+local function health_key(pid,choice)
+ if not pid then return "" end
+ return ref(pid..":"..choice)
+end
+local function proxy_health()
+ local pid=identity()
+ if not pid then return {ok=true,state="off",key=""} end
+ local choice=read(D.."choice")
+ local key=health_key(pid,choice)
+ local function reply(state,delay)
+  return {ok=true,key=key,state=state,delay=delay}
+ end
+ local mode,tag=choice:match("^(%a+) ([^%c]+)")
+ if mode=="direct" then return reply("direct") end
+ if (mode~="global" and mode~="rule") or not tag or not exists(D.."enabled") or exists(D.."pending") then return reply("pending") end
+ local guard=proc("/usr/lib/carbon/net status 2>/dev/null")
+ if guard~="guard\nhooks" then return reply("blocked") end
+ local path=T.."health"
+ local now=ngx.time()
+ local saved,at,status,delay=read(path):match("^(%x+) (%d+) (%a+) (%d+)$")
+ if saved==key and now>=tonumber(at) and now-at<(status=="pass" and 30 or 10) then
+  return reply(status,tonumber(delay))
+ end
+ local fs=require "nixio.fs"
+ local lock=path..".lock"
+ local seen=fs.stat(lock,"mtime")
+ if seen and (now-seen>15 or now<seen) then fs.rmdir(lock) end
+ if not fs.mkdir(lock,"700") then return reply("pending") end
+ local function current_node()
+  local raw=proc("curl -qfsS --max-time 1 -K /etc/carbon/client http://127.0.0.1:19090/proxies/Proxy 2>/dev/null",1500)
+  local valid,item=pcall(c.decode,raw)
+  return valid and type(item)=="table" and item.now==tag and read(D.."choice")==choice and not exists(D.."pending") and exists(D.."enabled")
+ end
+ if not current_node() then fs.rmdir(lock);return reply("pending") end
+ local raw=proc("curl -qfsS --max-time 6 -K /etc/carbon/client 'http://127.0.0.1:19090/proxies/Proxy/delay?timeout=5000&url=https%3A%2F%2Fwww.gstatic.com%2Fgenerate_204' 2>/dev/null",6500)
+ local good,data=pcall(c.decode,raw)
+ if not current_node() or identity()~=pid then fs.rmdir(lock);return reply("pending") end
+ local ms=good and type(data)=="table" and tonumber(data.delay) or 0
+ local state=ms>0 and "pass" or "fail"
+ local f=io.open(path..".new","w")
+ if f then f:write(key," ",ngx.time()," ",state," ",ms);f:close();os.rename(path..".new",path) end
+ fs.rmdir(lock)
+ return reply(state,ms)
+end
 function M.get_status(a)
  if not admin() then return bad("请从可信局域网登录原厂管理员面板。") end
+ if a.inspect=="health" then
+  if ngx.req.get_headers()["X-Carbon-Action"]~="1" then return bad("请从管理面板读取。") end
+  return proxy_health()
+ end
  if a.inspect=="processes" or a.inspect=="lines" then
   if ngx.req.get_headers()["X-Carbon-Action"]~="1" then return bad("请从管理面板读取。") end
   local raw=""
@@ -228,6 +277,7 @@ function M.get_status(a)
  local data=c.decode(saved)
  stats.savedCount=#data.outbounds
  if stats.firstRun and stats.savedCount>0 then stats.firstNode=data.outbounds[1].tag end
+ stats.healthKey=health_key(p,read(D.."choice"))
  stats.coreVersion=core_version(p);stats.coreUpdate=progress()
  stats.profile=current();stats.profileName=label(stats.profile)
  local raw=proc("/usr/lib/carbon/net status 2>/dev/null")
@@ -319,6 +369,13 @@ function M.update(a)
   local result=ok and run("new_profile "..id.." "..tmp.." "..a.ref) or bad("保存失败。")
   os.remove(tmp);os.remove(tmp..".name")
   if result.ok then result.id=id end
+  return result
+ end
+ if action=="stop-direct" then
+  if a.confirmDirect~=true then return bad("请确认关闭代理并恢复直连。") end
+  local result=run("stop_direct")
+  log("关闭代理并恢复直连"..(result.ok and " 成功" or " 未完成"))
+  if not result.ok then return bad("关闭并直连未完成，请检查核心和保护状态后重试。") end
   return result
  end
  local cmd=({start="start",stop="stop",release="release",restart="restart",reload="reload"})[action]

@@ -12,7 +12,7 @@ function core(s) {
   const controls = flex(
     updateBtn(s) +
     (s.firstRun&&!s.savedCount ? btn('nodes','添加节点','server','primary') : s.running ? btn('restart', '重启', 'refresh-cw','',updating) : btn('start', '开启', 'power', 'primary',updating)) +
-      (s.enabled ? btn('stop', '关闭并保持断网保护', 'power', 'stop',updating) : ''),
+      (s.enabled ? btn('stop-direct', '关闭', 'power', 'stop',updating||s.pending) : ''),
     'actions',
   )
   const metric = (i, k, v) => div(flex(ico(i) + k, 'muted') + div(esc(v), 'value'), 'valuebox')
@@ -26,13 +26,13 @@ function core(s) {
     row(id, controls) +
       '<div id="core-progress">'+updateNotice(s.coreUpdate)+'</div>' +
       readout +
-      (s.running?pair('当前线路',statusNames[s.mode]+' · '+(s.selected||'—')):'') +
+      (s.running?div('当前线路<b class="current-path"><span>'+esc(statusNames[s.mode]+' · '+(s.selected||'—'))+'</span><span id="current-delay">'+esc(currentDelay(s))+'</span></b>','pair'):'') +
       row(
         flex(
-          ico('circle-help') + (s.enabled ? '已启用，设备重启后自动运行' : '已停用，设备重启后保持关闭'),
+          ico('circle-help') + (s.enabled ? '已启用，设备重启后自动运行' : s.guard?'已停用，断网保护仍生效':'已关闭代理，使用原厂网络直连'),
           'muted',
         ),
-        s.guard ? badge('直连防护已加载',false) : badge('防护未加载', false),
+        s.guard ? badge('直连防护已加载',false) : badge(s.enabled?'防护未加载':'直连', false),
       ),
     'enginepanel',
   )

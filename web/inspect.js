@@ -5,12 +5,7 @@ function syncProtection(s){
   const bar=q('#protection',root)
   if(!bar)return
   const locked=!!(s.pending||s.coreUpdate?.busy)
-  const marker=q('.cb-nav i[data-flag]')
-  if(marker){
-    marker.classList.remove('ok')
-    marker.title=s.running?'核心运行中，出口未实测':s.guard?'直连受阻断':'核心已停止'
-    marker.style.background=!s.running&&s.guard?'#dc5360':''
-  }
+  syncFlag(s)
   const block=!s.enabled&&s.guard&&!s.firstRun
   const pending=s.saved!==s.active && !s.firstRun
   const alert=s.pending?'上一次切换尚未完成，请检查核心状态。':
@@ -148,3 +143,83 @@ function inspectProcesses(sort){
   window.addEventListener('pagehide',close)
   el.showModal();sample()
 }
+
+let flagTimer,flagRequest,flagKey,flagEpoch=0
+let flagSample
+function currentDelay(s){
+  if(!s?.running||s.mode==='direct')return ''
+  const fresh=flagSample&&s.healthKey&&s.healthKey===flagSample.key
+  if(!fresh)return '检测中…'
+  const {state,delay}=flagSample
+  if(state==='pass'&&Number.isFinite(delay)&&delay>0)return delay+' ms'
+  return ({fail:'检测失败',blocked:'未就绪',pending:'检测中…'})[state]||'—'
+}
+function showFlag(state,delay){
+  flagSample={state,delay,key:flagKey}
+  const target=q('#current-delay',root)
+  if(target)target.textContent=currentDelay(info)
+  const marker=q('.cb-nav i[data-flag]')
+  if(!marker)return
+  const label={
+    off:'sing-box 已关闭',
+    pass:'sing-box 运行中，当前节点可用 · '+delay+' ms',
+    fail:'sing-box 运行中，当前节点连通性测试失败',
+    blocked:'sing-box 运行中，转发规则未就绪',
+    direct:'直连模式，未使用代理节点',
+    pending:'正在检查代理状态',
+    unknown:'暂时无法读取代理状态'
+  }[state]||'正在检查代理状态'
+  marker.setAttribute('role','img')
+  marker.setAttribute('aria-label',label)
+  marker.title=label
+  marker.dataset.state=state
+  marker.classList.toggle('ok',state==='pass')
+  marker.style.background=state==='off'?'#e0505b':state==='pass'?'#20c88b':['pending','unknown'].includes(state)?'transparent':'#989eae'
+  marker.style.boxShadow=['pending','unknown'].includes(state)?'inset 0 0 0 1px currentColor':''
+}
+function stopFlag(){
+  clearTimeout(flagTimer)
+  flagEpoch++
+  flagRequest?.abort()
+  flagRequest=null
+}
+function queueFlag(wait=0){
+  clearTimeout(flagTimer)
+  if(!document.hidden&&host?.isConnected)flagTimer=setTimeout(measureFlag,wait)
+}
+async function measureFlag(){
+  if(document.hidden||!host?.isConnected||flagRequest)return
+  const epoch=flagEpoch,controller=flagRequest=new AbortController()
+  const limit=setTimeout(()=>controller.abort(),11500)
+  let next=10000
+  try{
+    const health=await rpc('get_status',{inspect:'health'},controller.signal)
+    if(epoch!==flagEpoch||!host?.isConnected)return
+    if(!health.state){showFlag('unknown');return}
+    flagKey=health.key
+    showFlag(health.state,health.delay)
+    next=health.state==='pending'?2500:health.state==='pass'?30500:10500
+    if(active==='nodes'&&info?.healthKey===flagKey&&!busy)readLines(info)
+  }catch{if(epoch===flagEpoch)showFlag('unknown')}
+  finally{
+    clearTimeout(limit)
+    if(epoch===flagEpoch){flagRequest=null;queueFlag(next)}
+  }
+}
+function syncFlag(s){
+  if(!q('.cb-nav i[data-flag]'))return
+  const key=s.healthKey||''
+  const instant=!s.running?'off':s.mode==='direct'?'direct':s.pending?'pending':!s.guard||!s.hooks?'blocked':''
+  const shown=q('.cb-nav i[data-flag]').dataset.state
+  if(instant){
+    if(shown!==instant||key!==flagKey){stopFlag();flagKey=key;showFlag(instant);queueFlag(10000)}
+  }else if(flagKey!==key||['blocked','direct','off'].includes(shown)){
+    stopFlag();flagKey=key;showFlag('pending');queueFlag()
+  }
+}
+document.addEventListener('visibilitychange',()=>{
+  stopFlag()
+  if(!document.hidden){showFlag('pending');queueFlag()}
+})
+window.addEventListener('pagehide',stopFlag)
+window.addEventListener('pageshow',e=>{if(e.persisted)queueFlag()})
