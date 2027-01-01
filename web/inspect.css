@@ -75,3 +75,28 @@ main.v2 .pair .current-path{display:flex;align-items:baseline;min-width:0;max-wi
 .current-path span:first-child{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #current-delay{flex:none;font-variant-numeric:tabular-nums}
 #current-delay:not(:empty)::before{content:'·';margin:0 .38em}
+
+.inspect .proc-foot{color:var(--m);font-size:12px;line-height:1.5}
+.inspect .proc-parent{cursor:pointer}
+.inspect .proc-parent:hover,.inspect .subproc{background:var(--low)}
+.inspect .proc-parent button{display:inline-flex;align-items:center;gap:7px;font:inherit;color:var(--t);border:0;padding:0;background:transparent;cursor:pointer;vertical-align:middle;max-width:100%}
+.inspect .proc-parent button:focus-visible{outline:2px solid var(--a);outline-offset:-1px}
+.inspect .proc-parent b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.inspect .proc-caret{border-right:1.7px solid currentColor;border-bottom:1.7px solid currentColor;transform:rotate(-45deg);width:7px;height:7px;flex:none;margin:0 3px;color:var(--m)}
+.inspect [aria-expanded=true] .proc-caret{transform:rotate(45deg);margin-top:-3px}
+.inspect .proc-n{font-size:12px;border-radius:6px;padding:1px 6px;background:var(--sky);color:var(--a)}
+.inspect .proc-meta{color:var(--m);font-size:11px;margin-top:2px}
+.inspect .mem-kind{font-size:11px;color:var(--m);margin-right:6px}
+.inspect .subproc td:first-child{padding-left:33px}
+.inspect .pid-hit td:nth-child(2){color:var(--a);font-weight:700}
+@media(max-width:600px){
+ .inspect .proc-foot{font-size:11px}
+ .inspect .proc-parent button{gap:4px}
+ .inspect .proc-n{font-size:10px;padding:0 4px}
+ .inspect .proc-caret{width:5px;height:5px;margin:0 2px}
+ .inspect .mem-kind{display:block;font-size:10px;margin:0}
+ .inspect .subproc td:first-child{padding-left:10px}
+ .inspect .proc-meta{white-space:normal;overflow-wrap:anywhere;font-size:10px}
+ .inspect .subproc.marked td:first-child{padding-left:10px}
+ .inspect .proc-scroll td[colspan="5"]{white-space:normal}
+}

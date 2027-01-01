@@ -27,3 +27,13 @@ console.log('Empty first run, installer modes, rollback and rules manifest OK')
 assert(text('setup/apply').includes('netifyd.@netifyd[0].enabled=0'))
 assert(text('setup/rollback').includes('cp -p netifyd /etc/config/netifyd'))
 assert(text('setup/rollback').includes('sha256sum -c installed-firewall.sha256'))
+const coreHash=text('setup/bootstrap.in').match(/test "\$digest" = ([a-f0-9]{64})/)[1]
+assert(text('setup/apply').includes(coreHash+'  $B/sing-box'))
+const coreVersion=text('setup/prepare').match(/Version: ([0-9.]+)/)[1]
+assert(text('setup/prepare').includes('/v'+coreVersion+'/sing-box_'+coreVersion+'_openwrt_aarch64_cortex-a53.ipk'))
+assert(text('setup/apply').includes('version)" = '+coreVersion))
+const generator=text('router/generate.lua')
+assert(generator.includes('if not test and mode=="global" then'))
+assert(generator.includes('inbound={"dns-in"},query_type={"A"},domain_suffix={"youtube.com","googlevideo.com","ytimg.com"},server="lan-video",rewrite_ttl=30'))
+assert.equal(generator.match(/type="fakeip"/g).length,1)
+console.log('Package version, executable digest and limited DNS scope OK')

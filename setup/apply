@@ -54,9 +54,9 @@ mkdir "$B"
 cp -R app/. "$B/"
 chmod 755 "$B" "$B"/carbon-guard "$B"/carbon-proxy "$B"/net "$B"/firewall "$B"/rule-store "$B"/control "$B"/core-update "$B"/sync-selection "$B"/recover
 busybox tar -xzOf sb.ipk data.tar.gz | busybox tar -xzOf - ./usr/bin/sing-box >"$B/sing-box"
-echo "e92c4163fcfaa46374c678b0980cd45f786852150d6fbd8b8eced28c92b41ddb  $B/sing-box"|sha256sum -c - >/dev/null
+echo "74c3a0aaba0c759a80937ac6286013a858db2d083bfe7e009d1abb011bbd93c4  $B/sing-box"|sha256sum -c - >/dev/null
 chmod 755 "$B/sing-box"
-test "$("$B/core-update" version)" = 1.14.12
+test "$("$B/core-update" version)" = 1.14.13
 cp -R seed "$D"
 chmod 700 "$D"
 chmod 600 "$D"/api.key "$D"/client "$D"/config.json "$D"/active.json

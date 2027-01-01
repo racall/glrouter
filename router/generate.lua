@@ -200,6 +200,20 @@ local c={log={level=profile.log.level,timestamp=true},services={{type="api",tag=
  dns=dns,
  inbounds={{type="direct",tag="local-dns",listen="127.0.0.1",listen_port=15452},{type="direct",tag="dns-in",listen="0.0.0.0",listen_port=15453},{type="redirect",tag="tcp-in",listen="0.0.0.0",listen_port=15454},{type="tproxy",network="udp",tag="udp-in",listen="0.0.0.0",listen_port=15455}},
  outbounds=out,route=route}
+-- Only the LAN DNS listener in Global mode. Keep local lookups on the
+-- original resolver. In drain mode old answers remain reversible until expiry.
+if not test and mode=="global" then
+ local flag=io.open(dir.."video-dns","r")
+ local policy=flag and flag:read("*l") or "trial"
+ if flag then flag:close() end
+ if policy=="trial" or policy=="drain" then
+  c.experimental.cache_file={enabled=true,path=dir.."video-cache.db",cache_id="video-v1",store_fakeip=true}
+  dns.servers[#dns.servers+1]={type="fakeip",tag="lan-video",inet4_range="198.19.0.0/16"}
+  if policy=="trial" then
+   dns.rules[#dns.rules+1]={inbound={"dns-in"},query_type={"A"},domain_suffix={"youtube.com","googlevideo.com","ytimg.com"},server="lan-video",rewrite_ttl=30}
+  end
+ end
+end
 if test then
  c.log.level="debug"; c.log.timestamp=false
  c.experimental.clash_api.external_controller="127.0.0.1:19190"

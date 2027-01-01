@@ -45,8 +45,8 @@ busybox tar -xzf dashboard.tgz
 mv "sing-box-dashboard-$rev" app/dashboard
 (cd app/dashboard;sha256sum -c ../../dashboard.sha256 >/dev/null)
 rm -f dashboard.tgz
-get sb.ipk 60000 https://github.com/SagerNet/sing-box/releases/download/v1.14.12/sing-box_1.14.12_openwrt_aarch64_cortex-a53.ipk dbfeff63d995dcabe1cd6de807fbf3bcb29c2dc24650ae50f87c2f0ca4e973c0
+get sb.ipk 60000 https://github.com/SagerNet/sing-box/releases/download/v1.14.13/sing-box_1.14.13_openwrt_aarch64_cortex-a53.ipk 0d8cdc4ade70158506d9dce2fd3f35e284f86588432e48c4bfd97ef41fb48bdf
 busybox tar -xzOf sb.ipk control.tar.gz | busybox tar -xzOf - ./control >meta
 grep -qx 'Architecture: aarch64_cortex-a53' meta
-grep -qx 'Version: 1.14.12' meta
+grep -qx 'Version: 1.14.13' meta
 grep -qx 'Package: sing-box' meta

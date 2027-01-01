@@ -40,17 +40,44 @@ async function readLines(s){
     if(details.lastHTML!==html){details.innerHTML=html;details.lastHTML=html}
   }catch{if(box.isConnected&&box.rev===rev)box.textContent='节点状态暂不可用，导入功能仍可使用。'}
 }
+// Use one rollup value per task. Never add RSS across related processes.
+function processGroups(rows,term,kernel){
+  const buckets=new Map()
+  for(const x of rows){
+    if(x.kernel&&!kernel)continue
+    const id=(x.kernel?'k:':'u:')+x.name
+    if(!buckets.has(id))buckets.set(id,[])
+    buckets.get(id).push(x)
+  }
+  const groups=[]
+  for(const [id,items] of buckets){
+    const name=items[0].name
+    const byPid=!!term&&!name.toLowerCase().includes(term)
+    const matches=byPid?items.filter(x=>String(x.pid).includes(term)):items
+    if(!matches.length)continue
+    items.sort((a,b)=>a.pid-b.pid)
+    const full=items.every(x=>Number.isFinite(x.pss))
+    const mem=full?items.reduce((v,x)=>v+x.pss,0):
+      items.every(x=>Number.isFinite(x.rss))?Math.max(...items.map(x=>x.rss)):null
+    const cpu=items.every(x=>x.cpu!=null)?Math.min(100,items.reduce((v,x)=>v+x.cpu,0)):null
+    groups.push({key:id,name,items,byPid,full,pid:items[0].pid,rss:mem,cpu,age:Math.max(...items.map(x=>x.age))})
+  }
+  return groups
+}
+function processState(state){
+  return ({R:'运行',S:'休眠',D:'等待 I/O',T:'已暂停',t:'已暂停',Z:'僵尸',I:'空闲',X:'已退出'})[state]||state
+}
 function inspectProcesses(sort){
   if(dialog||active!=='home')return
   const el=document.createElement('dialog')
   el.className='inspect'
   el.setAttribute('aria-labelledby','proc-title')
-  const cols=[['name','进程名'],['pid','PID'],['cpu','CPU %','按整机所有核心总时间计算，首次采样后显示'],['rss','内存 MiB','常驻内存包含共享页。系统缓存可回收，请参考可用内存。'],['age','运行时长']]
+  const cols=[['name','进程名'],['pid','PID'],['cpu','CPU %','按整机所有核心总时间计算，首次采样后显示'],['rss','内存 MiB','同名组有 PSS 时按比例分摊共享内存。标注最大时显示单进程最大常驻内存，不累加。'],['age','运行时长','同名组显示运行最久的进程']]
   el.innerHTML='<div class="row"><h2 id="proc-title">系统进程</h2><button class="btn" data-close aria-label="关闭进程列表">关闭</button></div>'+
     '<div class="proc-info" aria-live="off"></div><div class="proc-tools"><input type="search" placeholder="搜索进程名或 PID" aria-label="搜索进程" autocomplete="off"><label><input type="checkbox"> 显示内核线程</label><button class="btn" data-pause>暂停刷新</button></div>'+
     '<div class="proc-msg" role="status"></div><div class="proc-scroll"><table><thead><tr>'+
     cols.map(([key,name,tip])=>'<th><button data-col="'+key+'" title="'+esc(tip||name)+'">'+'<span class="full">'+name+(tip?' ⓘ':'')+'</span><span class="mini">'+({cpu:'CPU',rss:'MiB',age:'时长'}[key]||name)+'</span><span class="arr"></span></button></th>').join('')+
-    '</tr></thead><tbody>'+Array(6).fill('<tr><td colspan="5"><i class="proc-load"></i></td></tr>').join('')+'</tbody></table></div>'
+    '</tr></thead><tbody>'+Array(6).fill('<tr><td colspan="5"><i class="proc-load"></i></td></tr>').join('')+'</tbody></table></div><div class="proc-foot">同名组显示 CPU 合计与最长运行时长。内存标注“最大”时，只显示组内单个进程的最大值。</div>'
   dialog=el
   frame.append(el)
   const get=s=>q(s,el), search=get('[type=search]'),kernel=get('[type=checkbox]'),body=get('tbody'),scroll=get('.proc-scroll')
@@ -59,33 +86,64 @@ function inspectProcesses(sort){
   const pct=v=>v==null?'—':v.toFixed(1)+'%'
   const span=v=>[Math.floor(v/3600),Math.floor(v/60)%60,Math.floor(v)%60].map(x=>String(x).padStart(2,'0')).join(':')
   const mib=v=>(v/1024).toFixed(1)
+  const expanded=new Set(),collapsedHits=new Set()
   function draw(force=false){
     const lock=hover||!!chosen
     const term=search.value.trim().toLowerCase()
-    const visible=rows.filter(x=>(kernel.checked||!x.kernel)&&(!term||x.name.toLowerCase().includes(term)||String(x.pid).includes(term)))
+    const groups=processGroups(rows,term,kernel.checked)
+    const live=new Map(groups.map(g=>[g.key,g]))
+    for(const k of expanded)if(!live.has(k)&&!term)expanded.delete(k)
+    if(chosen&&!rows.some(x=>x.key===chosen))chosen=''
     if(lock&&!force&&ordered.length){
-      const map=new Map(visible.map(x=>[x.key,x]))
-      ordered=ordered.map(x=>map.get(x.key)||{...x,gone:true})
-    }else ordered=visible.sort((x,y)=>{
+      ordered=ordered.map(g=>live.get(g.key)||{...g,gone:true})
+    }else ordered=groups.sort((x,y)=>{
       if(x[sort]==null||y[sort]==null)return (x[sort]==null)-(y[sort]==null)||x.pid-y.pid
       return dir*(sort==='name'?x.name.localeCompare(y.name):x[sort]-y[sort])||x.pid-y.pid
     })
-    get('.proc-msg').innerHTML=err?esc(err)+(last?' · 数据截至 '+last:'')+' <button class="btn" data-retry>重试</button>':lock?'顺序已暂停 · 移出表格并取消选中后恢复':paused?'已暂停 · 数据截至 '+last:'只读 · 每 3 秒刷新'
+    const msg=err?esc(err)+(last?' · 数据截至 '+last:'')+' <button class="btn" data-retry>重试</button>':paused?'已暂停 · 数据截至 '+last:lock?'顺序已暂停 · 移出表格并取消选中后恢复':'只读 · 每 3 秒刷新'
+    const notice=get('.proc-msg')
+    if(notice.innerHTML!==msg)notice.innerHTML=msg
     if(!prev){if(err)body.innerHTML='';return}
-    get('.proc-info').textContent='进程 '+(prev.clipped?'≥':'')+rows.length+'（显示 '+visible.length+'） · CPU '+pct(prev.cpu)+' · 内存 '+pct(100*(1-prev.avail/prev.mem))+'（可用 '+mib(prev.avail)+' MiB） · 负载 '+prev.load
+    const count=groups.reduce((n,g)=>n+g.items.length,0)
+    get('.proc-info').textContent='进程 '+(prev.clipped?'≥':'')+rows.length+'（显示 '+count+' 个，'+groups.length+' 组） · CPU '+pct(prev.cpu)+' · 内存 '+pct(100*(1-prev.avail/prev.mem))+'（可用 '+mib(prev.avail)+' MiB） · 负载 '+prev.load
     for(const b of el.querySelectorAll('[data-col]')){
       const on=b.dataset.col===sort
       q('.arr',b).textContent=on?(dir<0?'↓':'↑'):''
       b.parentElement.setAttribute('aria-sort',on?(dir<0?'descending':'ascending'):'none')
     }
-    body.innerHTML=ordered.map(x=>{
-      const tag=x.state==='Z'?'僵尸':x.name==='sing-box'?'代理核心':['dnsmasq','netifd','nginx','hostapd','procd'].includes(x.name)?'系统':''
-      const name=x.name.length>23&&chosen!==x.key?x.name.slice(0,12)+'…'+x.name.slice(-9):x.name
-      const high=count=>count>=3?'<small class="heavy">持续偏高</small>':''
-      return '<tr data-key="'+x.key+'" class="'+(x.key===chosen?'marked':'')+'"><td title="'+esc(x.name)+'">'+esc(name)+(tag?'<small>'+tag+'</small>':'')+'</td><td>'+x.pid+'</td>'+
-        (x.gone?'<td colspan="3">已退出</td>':'<td>'+pct(x.cpu)+high(x.hot)+'</td><td>'+mib(x.rss)+high(x.big)+'</td><td>'+span(x.age)+'</td>')+'</tr>'
+    const mem=v=>v==null?'—':mib(v)
+    const high=count=>count>=3?'<small class="heavy">持续偏高</small>':''
+    const fields=(x,value,marker='')=>'<td>'+pct(x.cpu)+high(x.hot)+'</td><td>'+marker+mem(value)+high(x.big)+'</td><td>'+span(x.age)+'</td>'
+    const label=x=>x.state==='Z'?'僵尸':x.name==='sing-box'?'代理核心':['dnsmasq','netifd','nginx','hostapd','procd'].includes(x.name)?'系统':''
+    const selected=root.activeElement?.closest('tr[data-group]')?.dataset.group
+    const top=scroll.scrollTop
+    body.innerHTML=ordered.map(g=>{
+      const group=g.items.length>1
+      const open=group&&(g.byPid?!collapsedHits.has(g.key):expanded.has(g.key))
+      const first=g.items[0],tag=label(group?g:first)
+      const name=g.name.length>23&&!open&&chosen!==first.key?g.name.slice(0,12)+'…'+g.name.slice(-9):g.name
+      const badge=tag?'<small>'+tag+'</small>':''
+      if(g.gone)return '<tr><td>'+esc(name)+'</td><td colspan="4">已退出</td></tr>'
+      const child=(x)=>{
+        const role=g.name==='nginx'&&group?(g.items.some(y=>y.pid===x.ppid)?'工作进程':g.items.some(y=>y.ppid===x.pid)?'主进程':''):''
+        const details=[processState(x.state),x.threads?x.threads+' 线程':'',Number.isInteger(x.ppid)?'父 PID '+x.ppid:''].filter(Boolean).join(' · ')
+        const picked=x.key===chosen
+        const hit=g.byPid&&String(x.pid).includes(term)
+        return '<tr data-key="'+esc(x.key)+'" class="'+(group?'subproc ':'')+(picked?'marked ':'')+(hit?'pid-hit':'')+'"><td title="'+esc(x.name+' · '+details)+'">'+
+          esc(role||name)+(group?'':badge)+((group||picked)?'<div class="proc-meta">'+esc(details)+'</div>':'')+'</td><td>'+x.pid+'</td>'+
+          fields(x,g.full?x.pss:x.rss)+'</tr>'
+      }
+      if(!group)return child(first)
+      const title=g.full?'共享页按比例分摊后的 PSS 合计':'该组内单个进程最大的 RSS，非组总量'
+      const marker='<span class="mem-kind" title="'+title+'">'+(g.full?'PSS':'最大')+'</span>'
+      return '<tr class="proc-parent" data-group="'+esc(g.key)+'"><td title="'+esc(g.name)+'"><button type="button" aria-expanded="'+open+'" aria-label="'+esc(g.name)+'，'+g.items.length+' 个进程"><span class="proc-caret" aria-hidden="true"></span><b>'+esc(name)+'</b><span class="proc-n">'+g.items.length+'</span></button>'+badge+'</td><td>—</td>'+
+        fields(g,g.rss,g.rss==null?'':marker)+'</tr>'+
+        (open?g.items.map(child).join(''):'')
     }).join('')||'<tr><td colspan="5">没有匹配的进程</td></tr>'
+    if(selected)Array.from(body.querySelectorAll('tr[data-group]')).find(tr=>tr.dataset.group===selected)?.querySelector('button')?.focus({preventScroll:true})
+    if(!force)scroll.scrollTop=top
   }
+
   async function sample(){
     clearTimeout(timeout)
     if(stopped||!el.isConnected||document.hidden||paused||ctrl)return
@@ -124,11 +182,23 @@ function inspectProcesses(sort){
   const observer=new MutationObserver(()=>{if(!el.isConnected)cleanup()})
   observer.observe(document.body,{childList:true,subtree:true})
   el.onclose=cleanup
-  el.oncancel=e=>{e.preventDefault();if(search.value){search.value='';chosen='';draw(true)}else close()}
-  el.onkeydown=e=>{if(e.key==='Escape'&&search.value){e.preventDefault();search.value='';chosen='';draw(true)}}
+  el.oncancel=e=>{e.preventDefault();if(search.value){search.value='';collapsedHits.clear();chosen='';draw(true)}else close()}
+  el.onkeydown=e=>{if(e.key==='Escape'&&search.value){e.preventDefault();search.value='';collapsedHits.clear();chosen='';draw(true)}}
   el.onclick=e=>{
     const b=e.target.closest('button'),tr=e.target.closest('tr[data-key]')
     if(e.target===el){const r=el.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()}
+    const parent=e.target.closest('tr[data-group]')
+    if(parent){
+      const id=parent.dataset.group
+      const g=ordered.find(x=>x.key===id)
+      if(!g||g.gone)return
+      const toggles=g.byPid?collapsedHits:expanded
+      if(toggles.has(id))toggles.delete(id)
+      else toggles.add(id)
+      chosen=''
+      draw()
+      return
+    }
     if(tr){chosen=tr.dataset.key===chosen?'':tr.dataset.key;draw();return}
     if(!b)return
     if(b.hasAttribute('data-close'))return close()
@@ -136,9 +206,9 @@ function inspectProcesses(sort){
     if(b.hasAttribute('data-retry')){paused=false;get('[data-pause]').textContent='暂停刷新';sample()}
     if(b.dataset.col){dir=sort===b.dataset.col?-dir:-1;sort=b.dataset.col;chosen='';draw(true)}
   }
-  search.oninput=kernel.onchange=()=>{chosen='';scroll.scrollTop=0;draw(true)}
-  scroll.onmouseenter=()=>{hover=true;draw()}
-  scroll.onmouseleave=()=>{hover=false;draw()}
+  search.oninput=kernel.onchange=()=>{collapsedHits.clear();chosen='';scroll.scrollTop=0;draw(true)}
+  scroll.onmouseenter=()=>{hover=true;if(!paused&&!err&&prev)get('.proc-msg').textContent='顺序已暂停 · 移出表格并取消选中后恢复'}
+  scroll.onmouseleave=()=>{hover=false;if(!paused&&!err&&!chosen&&prev)get('.proc-msg').textContent='只读 · 每 3 秒刷新'}
   document.addEventListener('visibilitychange',resume)
   window.addEventListener('pagehide',close)
   el.showModal();sample()

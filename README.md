@@ -2,12 +2,12 @@
 
 在原厂 GL 管理面板上安装 Carbon 界面、个性化和 sing-box。安装器在路由器本机运行。无需电脑端安装包、GitHub 账号或预装其他脚本。
 
-## 一条命令安装 v1.0.5
+## 一条命令安装 v1.0.6
 
 仅供 **GL-MT3600BE 原厂 4.9.2 CN** 新机，内核 5.4.281，aarch64_cortex-a53。先完成原厂初始化并设置管理员密码。以有线 WAN（eth0）联网，保留默认 LAN 192.168.8.1/24 和 br-lan。从 LAN 口或受信任的本地 Wi-Fi 通过 SSH 以 root 登录路由器，粘贴整行。
 
 ```sh
-f=$(mktemp /tmp/glrouter.XXXXXX) && curl -qfL --proto '=https' --proto-redir '=https' https://github.com/racall/glrouter/releases/download/v1.0.5/install.sh -o "$f" && echo "61013146c2e9ec164147e7b33e1a53ce20c0ea5caa123f4cca66d748c1bf8329  $f" | sha256sum -c - && sh "$f"
+f=$(mktemp /tmp/glrouter.XXXXXX) && curl -qfL --proto '=https' --proto-redir '=https' https://github.com/racall/glrouter/releases/download/v1.0.6/install.sh -o "$f" && echo "20502a3b1bec814e794efc40bb11e98e79ba1294f51e7f9e7e2a7347c0fef3f2  $f" | sha256sum -c - && sh "$f"
 ```
 
 - 需要能通过 IPv4 和 HTTPS 访问 GitHub、Release 资源、raw.githubusercontent.com 及 codeload.github.com。校准时间，预留约 160 MiB 可写空间、110 MiB 可用内存及 65 MiB 临时空间。
@@ -25,11 +25,11 @@ f=$(mktemp /tmp/glrouter.XXXXXX) && curl -qfL --proto '=https' --proto-redir '=h
 
 ## 状态与诊断
 
-- 设备总览的「系统资源 → 进程」只读显示进程名、PID、整机 CPU 占比、常驻内存和运行时长。点击 CPU 或内存圆环可直接按对应列排序。仅在弹窗打开并且页面可见时每 3 秒刷新。首轮没有 CPU 差值，不读取进程参数或环境变量。
+- 设备总览的「系统资源 → 进程」只读显示进程名、PID、整机 CPU 占比、常驻内存和运行时长。同名进程默认合并，点击展开，搜索 PID 自动展开。组内 CPU 按进程求和。仅在全部进程提供 PSS 时按比例合计共享内存，否则标注「最大」并显示单进程最大 RSS，不能当作整组用量。点击 CPU 或内存圆环可直接按对应列排序。仅在弹窗打开并且页面可见时每 3 秒刷新。首轮没有 CPU 差值，不读取进程参数或环境变量。
 - 「订阅与节点」列出当前配置的生效节点。节点列表显示最近 5 分钟内已有的测速结果。
 - 登录后页面可见时，通过当前节点向 `https://www.gstatic.com/generate_204` 检测 HTTPS 连通性。成功缓存 30 秒，失败约 10 秒重试，不直连补测，不批量测速。直连模式不探测。侧栏绿点表示核心运行且当前节点测通，灰点表示节点未测通或未接入，红点表示核心已关闭。空心圆表示正在检测或无法读取状态。「当前线路」的延迟来自相同的测试，单位为毫秒。
 - 断网保护和未应用的配置单独提示。解除保护仍需确认。配置编辑器在没有修改或超过大小限制时禁用保存。
-- v1.0.5 未调整 DNS、UDP、STUN、无线信道和共享服务策略。安装器仅用于符合条件的原厂新机。
+- v1.0.6 在全局模式下试用视频域名 FakeIP。仅对局域网经本机 DNS 请求的 youtube.com、googlevideo.com 和 ytimg.com 及子域的 A 记录返回 198.19.0.0/16 中的临时地址，TTL 为 30 秒。路由器自身解析及其他模式保持原逻辑。切换模式或关闭代理后，客户端可能要等旧缓存失效。域名映射保存在本机私有目录的 video-cache.db 中，请勿对外分享该文件。未调整 UDP、STUN、无线信道和共享服务策略。
 
 ## 改动范围
 
@@ -57,4 +57,4 @@ sh /etc/glrouter-restore/rollback restore
 
 参考 [wukongdaily 的 MT3600BE 工具箱](https://github.com/wukongdaily/gl-inet-onescript/blob/592161ecbea1132722d2c3f1dfc635cacab6431d/mt3600.sh) 和[公共函数](https://github.com/wukongdaily/gl-inet-onescript/blob/592161ecbea1132722d2c3f1dfc635cacab6431d/lib/lib-common.sh) 的分项操作与插件来源。安装器不执行第三方工具箱。原厂界面从新机自身读取。
 
-运行时下载 [GLInjector](https://github.com/VMatrices/glinjector/releases/tag/v3.0.6)、[sing-box 1.14.12](https://github.com/SagerNet/sing-box/releases/tag/v1.14.12)、[sing-box-dashboard](https://github.com/SagerNet/sing-box-dashboard/tree/32dbf1c247447a3bfd972c9f545c661ae12e7e56)、[sing-geosite](https://github.com/SagerNet/sing-geosite) 和 [sing-geoip](https://github.com/SagerNet/sing-geoip)。初始规则版本见 `rules.lock.json`。界面色彩变量改编自 [luci-theme-carbon](https://github.com/mrjoechen/luci-theme-carbon)，并使用 Lucide、js-yaml 和 Monaco Editor。相关许可随源码或构建包附带。
+运行时下载 [GLInjector](https://github.com/VMatrices/glinjector/releases/tag/v3.0.6)、[sing-box 1.14.13](https://github.com/SagerNet/sing-box/releases/tag/v1.14.13)、[sing-box-dashboard](https://github.com/SagerNet/sing-box-dashboard/tree/32dbf1c247447a3bfd972c9f545c661ae12e7e56)、[sing-geosite](https://github.com/SagerNet/sing-geosite) 和 [sing-geoip](https://github.com/SagerNet/sing-geoip)。初始规则版本见 `rules.lock.json`。界面色彩变量改编自 [luci-theme-carbon](https://github.com/mrjoechen/luci-theme-carbon)，并使用 Lucide、js-yaml 和 Monaco Editor。相关许可随源码或构建包附带。

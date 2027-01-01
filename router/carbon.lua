@@ -159,6 +159,7 @@ local function process_snapshot()
  local cap=tonumber(mem:match("MemTotal:%s*(%d+)"))
  local avail=tonumber(mem:match("MemAvailable:%s*(%d+)"))
  assert(total>0 and up and cap and avail)
+ local rollup=exists("/proc/self/smaps_rollup")
  local clipped=false
  for id in fs.dir("/proc") do
   if id:match("^%d+$") then
@@ -173,9 +174,13 @@ local function process_snapshot()
     end
     if #v==19 then
      local kernel=math.floor(v[6]/2097152)%2==1
-     local rss=not kernel and read(path.."/status"):match("VmRSS:%s*(%d+)") or 0
+     local rss=kernel and 0 or read(path.."/status"):match("VmRSS:%s*(%d+)")
+     local pss
+     if rollup and not kernel then
+      pss=read(path.."/smaps_rollup"):match("\nPss:%s*(%d+)")
+     end
      list[#list+1]={name=name:sub(1,64):gsub("[^ -~]","?"),pid=tonumber(id),state=state,kernel=kernel,
-       ticks=v[11]+v[12],start=v[19],rss=tonumber(rss)}
+       ppid=v[1],threads=v[17],ticks=v[11]+v[12],start=v[19],rss=tonumber(rss),pss=tonumber(pss)}
     end
    end
   end
