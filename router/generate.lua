@@ -75,6 +75,20 @@ table.insert(resolvers.servers,{type="fakeip",tag="fakeip",inet4_range="198.19.0
 for i,m in ipairs({"Global","Rule"}) do
  table.insert(resolvers.rules,4+i,{clash_mode=m,inbound={"dns-in"},query_type={"A"},server="fakeip",rewrite_ttl=30})
 end
+-- Keep ICE connectivity checks and the following media on the selected node.
+-- A short STUN-only flow timeout can expire between consent checks.
+local function addMedia(r)
+ for _,m in ipairs({"Global","Rule"}) do
+  local at=1
+  if m=="Rule" then
+   for i,v in ipairs(r.rules) do if v.rule_set=="ads" then at=i+1;break end end
+  end
+  table.insert(r.rules,at,{clash_mode=m,protocol={"stun","dtls"},outbound="Proxy",udp_timeout="90s"})
+  table.insert(r.rules,at+1,{clash_mode=m,port={5349},port_range={"3478:3481","19302:19309"},outbound="Proxy",udp_timeout="90s"})
+  table.insert(r.rules,at+2,{clash_mode=m,domain_regex={"(?i)(^|[.])(stun|turn)s?([0-9]+|-[a-z0-9-]+)?[.]"},outbound="Proxy",udp_timeout="90s"})
+ end
+end
+addMedia(route)
 local profile=json.decode(read(arg[1]))
 keys(profile,"outbounds log rules route dns")
 if profile.route==nil and profile.dns==nil then profile.route=route;profile.dns=resolvers end
@@ -181,7 +195,6 @@ for _,m in ipairs({"Global","Rule","Direct"}) do
  end
 end
 rules[#rules+1]={ip_cidr={"0.0.0.0/8","10.0.0.0/8","100.64.0.0/10","127.0.0.0/8","169.254.0.0/16","172.16.0.0/12","192.168.0.0/16","224.0.0.0/3","::/0"},action="reject"}
-if mode~="direct" then rules[#rules+1]={protocol="stun",action="reject"} end
 if mode=="rule" then
  assert(root and root:sub(1,1)=="/","verified rules required")
  route.rule_set={}

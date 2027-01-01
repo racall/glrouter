@@ -40,3 +40,25 @@ assert(gen107.includes('if fake and not test then'))
 assert(!/youtube\.com|googlevideo\.com|ytimg\.com|lan-video/.test(gen107))
 assert.equal(gen107.match(/type="fakeip"/g).length,1)
 console.log('Profile DNS scope, Direct and isolated-cache checks OK')
+// Privacy boundary: sniffed ICE/DTLS and common relay endpoints go to the selector.
+// Keep the final nft check on the direct mark, before allowing split routing.
+{
+ const loadRTC=f=>require('node:fs').readFileSync('router/'+f,'utf8')
+ const r=loadRTC('generate.lua'),guard=loadRTC('guard.nft'),out=loadRTC('egress.lua')
+ assert(r.includes('protocol={"stun","dtls"},outbound="Proxy"'))
+ assert(r.includes('port_range={"3478:3481","19302:19309"},outbound="Proxy"'))
+ assert(r.includes('domain_regex={"(?i)(^|[.])(stun|turn)'))
+ assert(!r.includes('protocol="stun",action="reject"'))
+ assert.equal((r.match(/udp_timeout="90s"/g)||[]).length,3)
+ assert.equal((guard.match(/dport 853 counter drop/g)||[]).length,2)
+ assert(!/3478|19302|5349/.test(guard))
+ const allow=out.indexOf('0xcb58 meta nfproto ipv4 counter accept')
+ const start=out.indexOf('if mode=="Rule" then')
+ assert(start>0&&allow>start)
+ for(const needle of ['0xcb58 udp dport {3478-3481, 5349, 19302-19309}', '0xcb58 tcp dport {3478-3481, 5349, 19302-19309}','@th,96,32 0x2112a442','@th,72,16 {0xfeff,0xfefd,0xfefc}']){
+  assert(out.indexOf(needle)>start&&out.indexOf(needle)<allow)
+ }
+ assert(out.includes('if mode~="Global" then print("  meta mark 0xcb58'))
+ assert(out.includes('if mode~="Direct" then print(endpoint)'))
+ console.log('ICE, DTLS, TURN routing and independent direct-path guards OK')
+}
