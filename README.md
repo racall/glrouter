@@ -2,12 +2,12 @@
 
 在原厂 GL 管理面板上安装 Carbon 界面、个性化和 sing-box。安装器在路由器本机运行。无需电脑端安装包、GitHub 账号或预装其他脚本。
 
-## 一条命令安装 v1.0.6
+## 一条命令安装 v1.0.7
 
 仅供 **GL-MT3600BE 原厂 4.9.2 CN** 新机，内核 5.4.281，aarch64_cortex-a53。先完成原厂初始化并设置管理员密码。以有线 WAN（eth0）联网，保留默认 LAN 192.168.8.1/24 和 br-lan。从 LAN 口或受信任的本地 Wi-Fi 通过 SSH 以 root 登录路由器，粘贴整行。
 
 ```sh
-f=$(mktemp /tmp/glrouter.XXXXXX) && curl -qfL --proto '=https' --proto-redir '=https' https://github.com/racall/glrouter/releases/download/v1.0.6/install.sh -o "$f" && echo "20502a3b1bec814e794efc40bb11e98e79ba1294f51e7f9e7e2a7347c0fef3f2  $f" | sha256sum -c - && sh "$f"
+f=$(mktemp /tmp/glrouter.XXXXXX) && curl -qfL --proto '=https' --proto-redir '=https' https://github.com/racall/glrouter/releases/download/v1.0.7/install.sh -o "$f" && echo "45fe071239e99653644675033863a871f6848bf51aa911d512750ad497bde1ba  $f" | sha256sum -c - && sh "$f"
 ```
 
 - 需要能通过 IPv4 和 HTTPS 访问 GitHub、Release 资源、raw.githubusercontent.com 及 codeload.github.com。校准时间，预留约 160 MiB 可写空间、110 MiB 可用内存及 65 MiB 临时空间。
@@ -25,11 +25,11 @@ f=$(mktemp /tmp/glrouter.XXXXXX) && curl -qfL --proto '=https' --proto-redir '=h
 
 ## 状态与诊断
 
-- 设备总览的「系统资源 → 进程」只读显示进程名、PID、整机 CPU 占比、常驻内存和运行时长。同名进程默认合并，点击展开，搜索 PID 自动展开。组内 CPU 按进程求和。仅在全部进程提供 PSS 时按比例合计共享内存，否则标注「最大」并显示单进程最大 RSS，不能当作整组用量。点击 CPU 或内存圆环可直接按对应列排序。仅在弹窗打开并且页面可见时每 3 秒刷新。首轮没有 CPU 差值，不读取进程参数或环境变量。
+- 设备总览的「系统资源 → 进程」只读显示进程名、PID、整机 CPU 占比、常驻内存和运行时长。同名进程默认合并，点击展开，搜索 PID 自动展开。组内 CPU 按进程求和。仅在全部进程提供 PSS 时按比例合计共享内存，否则显示「RSS 合计」。RSS 会重复包含共享页，不能据此推算整机用量。组内使用原始值求和后再取小数，整机单独按可用内存计算。点击 CPU 或内存圆环可直接按对应列排序。仅在弹窗打开并且页面可见时每 3 秒刷新。首轮没有 CPU 差值，不读取进程参数或环境变量。
 - 「订阅与节点」列出当前配置的生效节点。节点列表显示最近 5 分钟内已有的测速结果。
 - 登录后页面可见时，通过当前节点向 `https://www.gstatic.com/generate_204` 检测 HTTPS 连通性。成功缓存 30 秒，失败约 10 秒重试，不直连补测，不批量测速。直连模式不探测。侧栏绿点表示核心运行且当前节点测通，灰点表示节点未测通或未接入，红点表示核心已关闭。空心圆表示正在检测或无法读取状态。「当前线路」的延迟来自相同的测试，单位为毫秒。
 - 断网保护和未应用的配置单独提示。解除保护仍需确认。配置编辑器在没有修改或超过大小限制时禁用保存。
-- v1.0.6 在全局模式下试用视频域名 FakeIP。仅对局域网经本机 DNS 请求的 youtube.com、googlevideo.com 和 ytimg.com 及子域的 A 记录返回 198.19.0.0/16 中的临时地址，TTL 为 30 秒。路由器自身解析及其他模式保持原逻辑。切换模式或关闭代理后，客户端可能要等旧缓存失效。域名映射保存在本机私有目录的 video-cache.db 中，请勿对外分享该文件。未调整 UDP、STUN、无线信道和共享服务策略。
+- v1.0.7 将 FakeIP 服务器和 Global、Rule 两条策略写入正式 config.json，在「配置编辑」里搜索 fakeip 可查看。全局和规则模式下，局域网经路由器 DNS 请求的公网域名 A 记录返回 198.19.0.0/16 中的虚拟地址，TTL 为 30 秒。保留局域网名称、反向查询和原规则模式的广告拦截。原有分流仍有效。直连模式和路由器本机使用真实解析。本机在全局模式下经节点查询。客户端自带加密 DNS 可能绕过路由器解析。切换模式或关闭代理后，客户端可能要等旧缓存失效。域名映射保存在本机私有目录的 video-cache.db 中，请勿对外分享该文件。未调整 UDP、STUN、无线信道和共享服务策略。
 
 ## 改动范围
 

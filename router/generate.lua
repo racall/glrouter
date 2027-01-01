@@ -69,6 +69,12 @@ for _,item in ipairs(route.rule_set) do
 end
 table.insert(route.rules,3,{clash_mode="Rule",rule_set="ads",action="reject"})
 table.insert(resolvers.rules,4,{clash_mode="Rule",rule_set="ads",action="predefined",rcode="NXDOMAIN"})
+-- Protected profile defaults. DNS rules are stored in the document and
+-- compiled in file order, after hosts and Rule-mode ad blocking.
+table.insert(resolvers.servers,{type="fakeip",tag="fakeip",inet4_range="198.19.0.0/16"})
+for i,m in ipairs({"Global","Rule"}) do
+ table.insert(resolvers.rules,4+i,{clash_mode=m,inbound={"dns-in"},query_type={"A"},server="fakeip",rewrite_ttl=30})
+end
 local profile=json.decode(read(arg[1]))
 keys(profile,"outbounds log rules route dns")
 if profile.route==nil and profile.dns==nil then profile.route=route;profile.dns=resolvers end
@@ -200,19 +206,16 @@ local c={log={level=profile.log.level,timestamp=true},services={{type="api",tag=
  dns=dns,
  inbounds={{type="direct",tag="local-dns",listen="127.0.0.1",listen_port=15452},{type="direct",tag="dns-in",listen="0.0.0.0",listen_port=15453},{type="redirect",tag="tcp-in",listen="0.0.0.0",listen_port=15454},{type="tproxy",network="udp",tag="udp-in",listen="0.0.0.0",listen_port=15455}},
  outbounds=out,route=route}
--- Only the LAN DNS listener in Global mode. Keep local lookups on the
--- original resolver. In drain mode old answers remain reversible until expiry.
-if not test and mode=="global" then
- local flag=io.open(dir.."video-dns","r")
- local policy=flag and flag:read("*l") or "trial"
- if flag then flag:close() end
- if policy=="trial" or policy=="drain" then
-  c.experimental.cache_file={enabled=true,path=dir.."video-cache.db",cache_id="video-v1",store_fakeip=true}
-  dns.servers[#dns.servers+1]={type="fakeip",tag="lan-video",inet4_range="198.19.0.0/16"}
-  if policy=="trial" then
-   dns.rules[#dns.rules+1]={inbound={"dns-in"},query_type={"A"},domain_suffix={"youtube.com","googlevideo.com","ytimg.com"},server="lan-video",rewrite_ttl=30}
-  end
+-- Direct issues only real answers. Test instances never open the live cache.
+local fake=false
+for i=#dns.servers,1,-1 do
+ if dns.servers[i].type=="fakeip" then
+  if mode=="direct" then table.remove(dns.servers,i) else fake=true end
  end
+end
+if fake and not test then
+ -- Keep the existing mapping database across upgrades and Global/Rule switches.
+ c.experimental.cache_file={enabled=true,path=dir.."video-cache.db",cache_id="video-v1",store_fakeip=true}
 end
 if test then
  c.log.level="debug"; c.log.timestamp=false

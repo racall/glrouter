@@ -57,8 +57,9 @@ function processGroups(rows,term,kernel){
     if(!matches.length)continue
     items.sort((a,b)=>a.pid-b.pid)
     const full=items.every(x=>Number.isFinite(x.pss))
-    const mem=full?items.reduce((v,x)=>v+x.pss,0):
-      items.every(x=>Number.isFinite(x.rss))?Math.max(...items.map(x=>x.rss)):null
+    // Use a single metric for the whole group. Never present a partial sum.
+    const metric=full?'pss':'rss'
+    const mem=items.every(x=>Number.isFinite(x[metric]))?items.reduce((v,x)=>v+x[metric],0):null
     const cpu=items.every(x=>x.cpu!=null)?Math.min(100,items.reduce((v,x)=>v+x.cpu,0)):null
     groups.push({key:id,name,items,byPid,full,pid:items[0].pid,rss:mem,cpu,age:Math.max(...items.map(x=>x.age))})
   }
@@ -72,12 +73,12 @@ function inspectProcesses(sort){
   const el=document.createElement('dialog')
   el.className='inspect'
   el.setAttribute('aria-labelledby','proc-title')
-  const cols=[['name','进程名'],['pid','PID'],['cpu','CPU %','按整机所有核心总时间计算，首次采样后显示'],['rss','内存 MiB','同名组有 PSS 时按比例分摊共享内存。标注最大时显示单进程最大常驻内存，不累加。'],['age','运行时长','同名组显示运行最久的进程']]
+  const cols=[['name','进程名'],['pid','PID'],['cpu','CPU %','按整机所有核心总时间计算，首次采样后显示'],['rss','内存 MiB','组内存优先合计 PSS，按比例分摊共享页。缺少 PSS 时合计 RSS，共享页可能重复计算。'],['age','运行时长','同名组显示运行最久的进程']]
   el.innerHTML='<div class="row"><h2 id="proc-title">系统进程</h2><button class="btn" data-close aria-label="关闭进程列表">关闭</button></div>'+
     '<div class="proc-info" aria-live="off"></div><div class="proc-tools"><input type="search" placeholder="搜索进程名或 PID" aria-label="搜索进程" autocomplete="off"><label><input type="checkbox"> 显示内核线程</label><button class="btn" data-pause>暂停刷新</button></div>'+
     '<div class="proc-msg" role="status"></div><div class="proc-scroll"><table><thead><tr>'+
     cols.map(([key,name,tip])=>'<th><button data-col="'+key+'" title="'+esc(tip||name)+'">'+'<span class="full">'+name+(tip?' ⓘ':'')+'</span><span class="mini">'+({cpu:'CPU',rss:'MiB',age:'时长'}[key]||name)+'</span><span class="arr"></span></button></th>').join('')+
-    '</tr></thead><tbody>'+Array(6).fill('<tr><td colspan="5"><i class="proc-load"></i></td></tr>').join('')+'</tbody></table></div><div class="proc-foot">同名组显示 CPU 合计与最长运行时长。内存标注“最大”时，只显示组内单个进程的最大值。</div>'
+    '</tr></thead><tbody>'+Array(6).fill('<tr><td colspan="5"><i class="proc-load"></i></td></tr>').join('')+'</tbody></table></div><div class="proc-foot">同名组显示 CPU 和内存合计。RSS 合计可能重复计算共享页，整机用量按系统统计。</div>'
   dialog=el
   frame.append(el)
   const get=s=>q(s,el), search=get('[type=search]'),kernel=get('[type=checkbox]'),body=get('tbody'),scroll=get('.proc-scroll')
@@ -134,8 +135,8 @@ function inspectProcesses(sort){
           fields(x,g.full?x.pss:x.rss)+'</tr>'
       }
       if(!group)return child(first)
-      const title=g.full?'共享页按比例分摊后的 PSS 合计':'该组内单个进程最大的 RSS，非组总量'
-      const marker='<span class="mem-kind" title="'+title+'">'+(g.full?'PSS':'最大')+'</span>'
+      const title=g.full?'共享页按比例分摊后的 PSS 合计':'组内常驻内存合计，共享页可能重复计算'
+      const marker='<span class="mem-kind" title="'+title+'">'+(g.full?'PSS 合计':'RSS 合计')+'</span>'
       return '<tr class="proc-parent" data-group="'+esc(g.key)+'"><td title="'+esc(g.name)+'"><button type="button" aria-expanded="'+open+'" aria-label="'+esc(g.name)+'，'+g.items.length+' 个进程"><span class="proc-caret" aria-hidden="true"></span><b>'+esc(name)+'</b><span class="proc-n">'+g.items.length+'</span></button>'+badge+'</td><td>—</td>'+
         fields(g,g.rss,g.rss==null?'':marker)+'</tr>'+
         (open?g.items.map(child).join(''):'')
