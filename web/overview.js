@@ -7,7 +7,8 @@ function compact(i, label, sub, end, c = '') {
   )
 }
 function gauge(v, u, name, sub, color, pct = v) {
-  return div(
+  const action=name==='CPU 使用率'?'cpu':name==='内存占用'?'rss':''
+  const content=
     '<svg viewBox="0 0 120 110">' +
       [100, Math.min(100, Math.max(0, pct || 0))]
         .map(
@@ -25,9 +26,8 @@ function gauge(v, u, name, sub, color, pct = v) {
       name +
       '</h3><small>' +
       sub +
-      '</small>',
-    'dial',
-  )
+      '</small>'
+  return action?'<button type="button" class="dial dial-link" aria-label="按'+name+'查看进程" data-do="process:'+action+'">'+content+'</button>':div(content,'dial')
 }
 function traffic() {
   const max = Math.max(0.1, ...series.flat()) * 1.15
@@ -93,7 +93,7 @@ function home(s) {
     'device',
   )
   const meters = section(
-    title('activity', '系统资源') +
+    title('activity', '系统资源',btn('process:cpu','进程','chevron-right','inspect-open')) +
       div(
         gauge(s.cpu ?? '—', '%', 'CPU 使用率', '4 核 · 2.0 GHz', 'var(--a)', s.cpu || 0) +
           gauge(
@@ -145,8 +145,8 @@ function home(s) {
   )
   const proxy = section(
     title('orbit', '代理') +
-      compact('box', 'sing-box', coreLabel(s), badge(s.running ? '运行中' : '已停止', s.running)) +
-      pair('模式', s.running ? statusNames[s.mode] : s.guard ? '断网保护' : '未接管') +
+      compact('box', 'sing-box', coreLabel(s), badge(s.running ? '运行中' : '已停止', false)) +
+      pair('线路', s.running ? statusNames[s.mode]+' · '+(s.selected||'—') : s.guard ? '断网保护' : '未接管') +
       btn('core', '核心管理', 'arrow-right', 'tint'),
   )
   return div(dev + meters, 'one') + div(traffic() + network, 'two') + div(wifi + clients + proxy, 'three')

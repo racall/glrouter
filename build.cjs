@@ -10,7 +10,7 @@ const js =
   ',product=' +
   JSON.stringify(read('router.svg')) +
   ',styles=' +
-  JSON.stringify(read('panel.css') + '\n' + read('workbench.css') + '\n' + read('home.css') + '\n' + read('nodes.css') + '\n' + read('update.css')) +
+  JSON.stringify(read('panel.css') + '\n' + read('workbench.css') + '\n' + read('home.css') + '\n' + read('nodes.css') + '\n' + read('update.css') + '\n' + read('inspect.css')) +
   ',themeCSS=' +
   JSON.stringify(
     read('vendor/carbon-tokens.css') +
@@ -22,7 +22,7 @@ const js =
       read('shell.css'),
   ) +
   ';\n' +
-  ['base', 'update', 'overview', 'core', 'dashboard', 'editor', 'links', 'nodes', 'actions', 'mount']
+  ['base', 'update', 'overview', 'core', 'dashboard', 'editor', 'links', 'nodes', 'inspect', 'actions', 'mount']
     .map((n) => read(n + '.js'))
     .join('\n') +
   '\n})();'

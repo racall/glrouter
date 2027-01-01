@@ -4,7 +4,7 @@ function core(s) {
   const id = flex(
     div(ico('box'), 'cube') +
       div(
-        flex('<h2>sing-box</h2>' + badge(s.running ? '运行中' : '已停止', s.running)) +
+        flex('<h2>sing-box</h2>' + badge(s.running ? '运行中' : '已停止', false)) +
           '<small>'+esc(coreLabel(s))+'　·　ARM64</small>',
       ),
     'engine',
@@ -12,7 +12,7 @@ function core(s) {
   const controls = flex(
     updateBtn(s) +
     (s.firstRun&&!s.savedCount ? btn('nodes','添加节点','server','primary') : s.running ? btn('restart', '重启', 'refresh-cw','',updating) : btn('start', '开启', 'power', 'primary',updating)) +
-      (s.enabled ? btn('stop', '关闭', 'power', 'stop',updating) : ''),
+      (s.enabled ? btn('stop', '关闭并保持断网保护', 'power', 'stop',updating) : ''),
     'actions',
   )
   const metric = (i, k, v) => div(flex(ico(i) + k, 'muted') + div(esc(v), 'value'), 'valuebox')
@@ -26,12 +26,13 @@ function core(s) {
     row(id, controls) +
       '<div id="core-progress">'+updateNotice(s.coreUpdate)+'</div>' +
       readout +
+      (s.running?pair('当前线路',statusNames[s.mode]+' · '+(s.selected||'—')):'') +
       row(
         flex(
           ico('circle-help') + (s.enabled ? '已启用，设备重启后自动运行' : '已停用，设备重启后保持关闭'),
           'muted',
         ),
-        s.guard ? badge('直连防护已加载') : badge('防护未加载', false),
+        s.guard ? badge('直连防护已加载',false) : badge('防护未加载', false),
       ),
     'enginepanel',
   )
@@ -41,7 +42,7 @@ function core(s) {
       '配置状态',
       changed
         ? '<span class="badge amber">待重载</span>'
-        : badge(s.running ? '已生效' : '已保存', s.running),
+        : badge(s.running ? '已生效' : '已保存', false),
     ) +
       div(
         profileChoice(s),
@@ -51,7 +52,7 @@ function core(s) {
       pair('已保存版本', s.saved.slice(0, 9)) +
       flex(
           btn('edit', '配置编辑', 'file-pen-line') +
-          btn('reload', '重载配置', 'rotate-ccw', changed ? 'primary' : 'tint', !s.enabled||updating),
+          btn('reload', changed?'应用已保存配置':'重载配置', 'rotate-ccw', changed ? 'primary' : 'tint', !s.enabled||updating),
         'profile-controls',
       ),
     'detail',
@@ -66,7 +67,7 @@ function core(s) {
       ]
         .map(([ic, l, v]) =>
           div(
-            flex(ico(ic) + l) + flex(v, v.startsWith('已停') || v.startsWith('未') ? 'muted' : 'green'),
+            flex(ico(ic) + l) + flex(v, 'muted'),
             'row service',
           ),
         )
@@ -80,12 +81,6 @@ function core(s) {
     (s.firstRun?div('代理尚未开启，当前使用原厂网络。'+(s.savedCount?'开启后使用默认配置中的首个节点。':'请先添加订阅或节点。'),'notice amber'):'') +
     (s.enabled && !s.running && !updating
       ? div('核心异常，原选定节点保持不变。请检查配置或尝试重启。', 'notice amber')
-      : '') +
-    (!s.enabled && s.guard
-      ? div(
-          row('已关闭代理，仍阻断外网直连。', btn('release', '解除保护并直连', 'triangle-alert', 'stop')),
-          'notice',
-        )
       : '') +
     (s.enabled && s.mode !== 'global'
       ? div('当前使用' + statusNames[s.mode] + '模式，直连请求会使用真实出口。', 'notice amber')

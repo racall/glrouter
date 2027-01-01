@@ -1,0 +1,72 @@
+main.v2 .inspect-open{color:var(--a);background:none;padding:0 4px;flex-direction:row-reverse;box-shadow:none}
+main.v2 .dial-link{padding:0;border:0;background:none;cursor:pointer;min-width:0;color:inherit;font:inherit}
+main.v2 .dial-link:hover h3{color:var(--a)}
+main.v2 .pair b{min-width:0;max-width:68%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main.v2 .enginepanel .actions{flex-wrap:wrap;gap:16px}
+main.v2 .enginepanel .pair{margin:10px 0}
+main.v2[aria-busy=true] #content button,main.v2[aria-busy=true] #protection button{pointer-events:none}
+main.v2 .protect{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--paper);border-left:4px solid var(--red);padding:10px 14px;margin:0 0 12px;border-radius:8px}
+main.v2 .protect.waiting{border-color:var(--warn)}
+main.v2 .protect .flex{flex-wrap:wrap}
+main.v2 .inspect{width:min(880px,92vw);max-width:92vw;max-height:80vh;max-height:80dvh;padding:22px 24px;background:var(--bg);color:var(--t);border:1px solid var(--edge);border-radius:18px;box-shadow:0 20px 80px #0004;font-size:14px;overflow:hidden}
+main.v2 .inspect[open]{display:flex;flex-direction:column;gap:12px}
+main.v2 .inspect::backdrop{background:rgba(6,10,25,.48)}
+.inspect .proc-info,.proc-msg{color:var(--m);font-size:13px;min-height:19px}
+.inspect .proc-tools{display:flex;align-items:center;gap:15px;flex-wrap:wrap}
+.inspect .proc-tools input[type=search]{flex:1;min-width:145px;font:inherit;border-radius:9px;padding:9px 12px;color:inherit;background:var(--paper);border:1px solid var(--border)}
+.inspect label{display:flex;align-items:center;gap:4px;font-size:13px;cursor:pointer}
+.inspect .proc-scroll{overflow:auto;overscroll-behavior:contain;border-radius:10px;border:1px solid var(--border);background:var(--paper)}
+.inspect table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.inspect th,.inspect td{padding:9px 12px;text-align:right;border-bottom:1px solid var(--border)}
+.inspect th{position:sticky;top:0;background:var(--bg);z-index:1}
+.inspect th:first-child,.inspect td:first-child{text-align:left}
+.inspect th button{display:inline-flex;align-items:center;color:var(--m);background:none;border:none;padding:0;font:inherit;cursor:pointer}
+.inspect th span{width:12px;color:var(--a)}
+.inspect tr[data-key]{cursor:pointer}
+.inspect tr[data-key]:hover,.inspect tr.marked{background:var(--sky)}
+.inspect tr.marked td:first-child{box-shadow:inset 3px 0 var(--a)}
+.inspect td small{display:inline-block;margin-left:6px;background:var(--low);padding:1px 5px;border-radius:5px;font-size:11px;color:var(--m)}
+.inspect td .heavy{color:var(--warn)}
+.inspect .proc-load{display:block;border-radius:5px;background:var(--low);height:18px}
+main.v2 #live-lines:empty{display:none}
+main.v2 #live-lines details{padding:14px 20px;border-radius:var(--cc-radius);background:var(--paper);color:var(--t);margin:0 0 18px}
+#live-lines summary{font-size:15px;font-weight:600;cursor:pointer}
+#live-lines ul{max-height:220px;overflow:auto;list-style:none;margin:8px 0;padding:0;font-size:13px}
+#live-lines li{display:grid;grid-template-columns:minmax(0,1fr) 100px 170px;align-items:center;gap:8px;border-top:1px solid var(--border);padding:8px 10px;border-radius:6px}
+#live-lines li b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#live-lines li span{text-align:right;color:var(--m)}
+#live-lines li.selected-line{background:var(--sky);color:var(--a)}
+@media(max-width:730px){
+ main.v2 .inspect{padding:14px;gap:8px}
+ .inspect .proc-tools{gap:8px}
+ .inspect .proc-tools input[type=search]{flex-basis:100%;font-size:16px}
+ .inspect th,.inspect td{padding:8px}
+ main.v2 .enginepanel .actions{gap:8px}
+ #live-lines li{grid-template-columns:minmax(0,1fr) auto}
+ #live-lines li span{grid-column:1/-1;text-align:left;font-size:12px}
+ main.v2 .protect{font-size:12px;padding:8px}
+}
+main.v2 .inspect > :not(.proc-scroll){flex:none}
+main.v2 .inspect .proc-msg{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+main.v2 .inspect .proc-msg .btn{min-height:24px;height:24px;padding:0 8px}
+main.v2 .inspect .proc-scroll{min-height:50px;flex:1 1 auto}
+@media(max-height:530px){main.v2 .inspect{overflow:auto}main.v2 .inspect .proc-scroll{min-height:140px}}
+@media(max-width:600px){
+ main.v2 .inspect{padding:12px}
+ .inspect .proc-tools{justify-content:space-between}
+ .inspect table{table-layout:fixed;font-size:11px;min-width:296px}
+ .inspect th,.inspect td{padding:9px 3px}
+ .inspect th:first-child,.inspect td:first-child{padding-left:6px;overflow:hidden;text-overflow:ellipsis}
+ .inspect th:nth-child(2){width:45px}
+ .inspect th:nth-child(3){width:50px}
+ .inspect th:nth-child(4){width:55px}
+ .inspect th:nth-child(5){width:67px}
+ .inspect td small:not(.heavy),.inspect th .hint{display:none}
+ .inspect th span{width:auto}
+ .inspect th span.full{display:none}
+ .inspect td .heavy{display:block;padding:0;margin:0;font-size:10px}
+ .inspect tr.marked td:first-child{white-space:normal;overflow-wrap:anywhere}
+}
+@media(min-width:601px){.inspect th .mini{display:none}}
+.inspect th span.mini,.inspect th span.full{width:auto;color:inherit}
+.inspect th .arr:empty{width:0}

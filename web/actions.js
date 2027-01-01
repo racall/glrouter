@@ -1,6 +1,19 @@
 async function load() {
   if (!active || dialog || document.hidden || polling || busy) return
-  if (active === 'edit' && edit) return
+  if ((active==='edit'&&edit)||(active==='nodes'&&importer)){
+    if(Date.now()-lastProtection<10000)return
+    const container=q('#protection',root)
+    polling=true
+    try{
+      const s=await rpc('get_status')
+      if(container===q('#protection',root)){
+        syncProtection(s)
+        if(active==='nodes' && !busy)readLines(s)
+      }
+    }catch{if(container===q('#protection',root))lastProtection=0}
+    finally{polling=false}
+    return
+  }
   const p = active
   polling = true
   try {
@@ -10,10 +23,10 @@ async function load() {
     }
     if (active === 'edit') {
       await loadEditor()
-      if (active === 'edit' && !info)
+      if (active === 'edit')
         rpc('get_status')
           .then((s) => {
-            if (active === 'edit') q('.cb-nav i[data-flag]')?.classList.toggle('ok', s.running)
+            if (active === 'edit') syncProtection(s)
           })
           .catch(() => {})
       return
@@ -36,8 +49,9 @@ async function load() {
         }
       }
     }
+    syncProtection(s)
     old = info = s
-    q('.cb-nav i[data-flag]')?.classList.toggle('ok', s.running)
+
     const b = q('[data-cb="dashboard"]')
     if (b) b.disabled = !s.running
     const db = q('header [data-do="dashboard"]', root)
@@ -66,6 +80,7 @@ function openDash() {
 }
 async function perform(k) {
   if (busy || dialog) return
+  if(k==='process:cpu'||k==='process:rss')return inspectProcesses(k.slice(8))
   if (k === 'dashboard') {
     openDash()
     return
@@ -83,15 +98,17 @@ async function perform(k) {
     return
   }
   busy = true
+  frame.setAttribute('aria-busy','true')
   let next
   try {
     if (k==='core_check'||k==='core_install'){await requestCoreUpdate(k);return}
     if (k === 'switch-file') {next=await manageProfiles(chosenProfile);return}
-    if (active === 'nodes') {next=await importAction(k);return}
-    if (active === 'edit') {
+    if (active === 'nodes' && !['start','release'].includes(k)) {next=await importAction(k);return}
+    if (active === 'edit' && !['start','release','reload'].includes(k)) {
       await editorAction(k)
       return
     }
+    if (dirty && active==='edit')throw Error('请先保存或撤销当前修改。')
     let a = { action: k, ref: info?.saved }
     if (k.startsWith('node:') || k.startsWith('mode:')) {
       const mode = k.startsWith('mode:') ? k.slice(5) : info.mode,
@@ -127,12 +144,14 @@ async function perform(k) {
     old = null
     series = []
     lastRate = null
+    lastProtection=0
     message('操作成功。')
   } catch (e) {
     message('')
     await error(e)
   } finally {
     busy = false
+    frame.removeAttribute('aria-busy')
     if(next && active !== next) go(next)
     else load()
   }
@@ -192,6 +211,7 @@ function startPage(){
   else renderPage(p)
 }
 function renderPage(p){
+  if(dialog?.tagName==='DIALOG')dialog.close()
   profileList=null
   chosenProfile=''
   importer=null

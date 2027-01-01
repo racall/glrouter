@@ -91,7 +91,10 @@ async function loadEditor(version = 'saved') {
   editorState(dirty ? '历史版本预览' : '尚未修改')
 }
 function editorState(s) {
-  q('.fstatus', root).textContent = s
+  const area=q('textarea',root)
+  const large=new Blob([area.value]).size>131072
+  q('[data-do=save]',root).disabled=!dirty||large
+  q('.fstatus', root).textContent = large?'超过 128 KiB，无法保存':s
   q('#edited', root).classList.toggle('mark', dirty)
 }
 async function yamlLib() {
@@ -118,6 +121,7 @@ function parse(src, fmt) {
 const out = (obj, fmt) => (fmt === 'yaml' ? window.jsyaml.dump(obj) : JSON.stringify(obj, null, 2))
 async function editorAction(k) {
   const area = q('textarea', root)
+  if(k==='save'&&(!dirty||q('[data-do=save]',root).disabled))return
   if (k === 'history') {
     const v = await choose('选择配置', '载入只替换编辑区，保存前不会影响代理。', [
       ['cancel', '取消'],
@@ -169,7 +173,15 @@ async function editorAction(k) {
     f.click()
     return
   }
-  const obj = parse(area.value, edit.format)
+  let obj
+  try{obj=parse(area.value,edit.format)}catch(e){
+    const line=e.mark?.line!=null ? e.mark.line+1 : e.message.match(/line (\d+)/)?.[1]
+    const at=e.message.match(/position (\d+)/)?.[1]
+    const n=line || (at!=null?area.value.slice(0,Number(at)).split('\n').length:null)
+    const why=n?'第 '+n+' 行附近格式有误':e instanceof SyntaxError?'JSON 格式有误':edit.format==='yaml'?'YAML 格式或配置结构有误':e.message
+    editorState(why)
+    throw Error(why)
+  }
   if (k === 'format' || k.startsWith('fmt:')) {
     const fmt = k === 'format' ? edit.format : k.slice(4)
     if (fmt === 'yaml') await yamlLib()
@@ -196,6 +208,7 @@ async function editorAction(k) {
   const content = edit.format === 'json' ? frozen : JSON.stringify(obj, null, 2)
   const draft = edit
   let res
+  if(new Blob([content]).size>131072)throw Error('转换后的配置超过 128 KiB。')
   if (k === 'validate') editorState('正在检查配置…')
   try {
     res = await rpc('update', { action: k, content, ref: draft.ref, current: draft.profile })
@@ -217,6 +230,8 @@ async function editorAction(k) {
   dirty = area.value !== frozen
   editorState(dirty ? '已保存旧稿，仍有新修改' : '配置已保存')
   const state = await rpc('get_status')
+  syncProtection(state)
+  if(dirty||edit!==draft)return
   const yes = await ask(
     state.enabled ? '配置已保存，是否立即重载？' : '配置已保存，是否开启代理？',
     state.enabled
@@ -227,6 +242,7 @@ async function editorAction(k) {
   )
   if (yes) {
     await rpc('update', { action: state.enabled ? 'reload' : 'start', ref: res.ref })
+    syncProtection(await rpc('get_status'))
     message('已加载新配置。')
   } else message(state.enabled ? '已保存，稍后可在核心管理中重载。' : '已保存，将在下次启动时生效。')
 }

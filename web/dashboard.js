@@ -36,7 +36,7 @@ function heading() {
           : btn('core', '核心管理', 'box'),
       'tools',
     ) +
-    '</header><div id="msg"></div><div id="content"></div>'
+    '</header><div id="protection" role="status"></div><div id="msg"></div><div id="content"></div>'
   if (notice) message(notice)
 }
 let noticeTimer

@@ -2,12 +2,12 @@
 
 在原厂 GL 管理面板上安装 Carbon 界面、个性化和 sing-box。安装器在路由器本机运行。无需电脑端安装包、GitHub 账号或预装其他脚本。
 
-## 一条命令安装 v1.0.3
+## 一条命令安装 v1.0.4
 
 仅供 **GL-MT3600BE 原厂 4.9.2 CN** 新机，内核 5.4.281，aarch64_cortex-a53。先完成原厂初始化并设置管理员密码。以有线 WAN（eth0）联网，保留默认 LAN 192.168.8.1/24 和 br-lan。从 LAN 口或受信任的本地 Wi-Fi 通过 SSH 以 root 登录路由器，粘贴整行。
 
 ```sh
-f=$(mktemp /tmp/glrouter.XXXXXX) && curl -qfL --proto '=https' --proto-redir '=https' https://github.com/racall/glrouter/releases/download/v1.0.3/install.sh -o "$f" && echo "aa3b35ffbbee07e5271a4f63ba82fae15cdbb64bd2c365e91118a8ab5e15eab6  $f" | sha256sum -c - && sh "$f"
+f=$(mktemp /tmp/glrouter.XXXXXX) && curl -qfL --proto '=https' --proto-redir '=https' https://github.com/racall/glrouter/releases/download/v1.0.4/install.sh -o "$f" && echo "7fdc274782a0e67bae3de1010184f2320f6756793799817391697fefe1118d1e  $f" | sha256sum -c - && sh "$f"
 ```
 
 - 需要能通过 IPv4 和 HTTPS 访问 GitHub、Release 资源、raw.githubusercontent.com 及 codeload.github.com。校准时间，预留约 160 MiB 可写空间、110 MiB 可用内存及 65 MiB 临时空间。
@@ -22,6 +22,13 @@ f=$(mktemp /tmp/glrouter.XXXXXX) && curl -qfL --proto '=https' --proto-redir '=h
 3. 请把可用节点放在首位。首次保存会检查全局、规则和直连模式，**确认开启前保持原厂联网**。确认后使用第一个节点、全局模式并启用开机自启。校验配置不代表节点可以联网。请实测网页、DNS 和控制面板。
 4. 「核心管理」支持检查和手动更新适配核心、显示下载进度、确认切换配置。「配置编辑」打开时格式化正式配置，策略字段受保护。「控制面板」使用现有管理员登录态。首次打开若显示 Connect，使用当前站点的默认连接即可。
 5. 全局模式下受管流量走所选节点。规则和直连模式可能显示真实出口。启用后有断网保护，关闭核心仍阻断直连。需要恢复直连时在核心管理中明确解除保护。此方案限制受管 IPv6 外网转发，部分实时通信和多 WAN、VPN 等组合未经验证。请勿更改默认网段或叠加其他透明代理。
+
+## 状态与诊断
+
+- 设备总览的「系统资源 → 进程」只读显示进程名、PID、整机 CPU 占比、常驻内存和运行时长。点击 CPU 或内存圆环可直接按对应列排序。仅在弹窗打开并且页面可见时每 3 秒刷新。首轮没有 CPU 差值，不读取进程参数或环境变量。
+- 「订阅与节点」列出当前配置的生效节点。只显示过去 5 分钟内已有的核心测速结果，不在后台批量测速。核心运行和本机规则已加载都不代表出口已测通。
+- 断网保护和未应用的配置单独提示。解除保护仍需确认。配置编辑器在没有修改或超过大小限制时禁用保存。
+- v1.0.4 未调整 DNS、UDP、STUN、无线信道和共享服务策略。安装器仅用于符合条件的原厂新机。
 
 ## 改动范围
 

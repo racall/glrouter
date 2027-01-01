@@ -144,8 +144,82 @@ local function core_request(a)
  if out~="queued\n0" then return bad("无法开始任务，请重新检查更新。") end
  return {ok=true,update=progress()}
 end
+-- Fixed /proc paths only. Never expose command arguments, users or environments.
+local function process_snapshot()
+ local fs=require "nixio.fs"
+ local list={}
+ local mem=read("/proc/meminfo")
+ local total,idle,i=0,0,0
+ for v in (read("/proc/stat"):match("^cpu +([^\n]+)") or ""):gmatch("%d+") do
+  i=i+1
+  if i<=8 then total=total+v end
+  if i==4 or i==5 then idle=idle+v end
+ end
+ local up=tonumber(read("/proc/uptime"):match("%S+"))
+ local cap=tonumber(mem:match("MemTotal:%s*(%d+)"))
+ local avail=tonumber(mem:match("MemAvailable:%s*(%d+)"))
+ assert(total>0 and up and cap and avail)
+ local clipped=false
+ for id in fs.dir("/proc") do
+  if id:match("^%d+$") then
+   if #list>=512 then clipped=true;break end
+   local path="/proc/"..id
+   local name,state,tail=read(path.."/stat"):match("^%d+ %((.*)%) (%a) (.*)$")
+   if name then
+    local v={}
+    for token in tail:gmatch("%S+") do
+     v[#v+1]=tonumber(token)
+     if #v==19 then break end
+    end
+    if #v==19 then
+     local kernel=math.floor(v[6]/2097152)%2==1
+     local rss=not kernel and read(path.."/status"):match("VmRSS:%s*(%d+)") or 0
+     list[#list+1]={name=name:sub(1,64):gsub("[^ -~]","?"),pid=tonumber(id),state=state,kernel=kernel,
+       ticks=v[11]+v[12],start=v[19],rss=tonumber(rss)}
+    end
+   end
+  end
+ end
+ assert(#list>0)
+ return {ok=true,items=list,clipped=clipped,up=up,total=total,idle=idle,mem=cap,avail=avail,
+   load=read("/proc/loadavg"):match("^([%d.]+ [%d.]+ [%d.]+)")}
+end
+local function line_snapshot(raw)
+ local choice=read(D.."choice")
+ local mode,target=choice:match("^(%a+) ([^%c]+)")
+ local active=c.decode(read(D.."active.json"))
+ local lines={}
+ for _,v in ipairs(active.outbounds) do
+  lines[#lines+1]={name=v.tag,kind=v.type}
+ end
+ local out={ok=true,lines=lines,mode=mode,selected=target}
+ if exists(D.."pending") or not exists(D.."enabled") then return out end
+ -- Read cached results only, never make automatic requests to remote nodes.
+ local ok,data=pcall(c.decode,raw)
+ if ok and type(data)=="table" and data.now==target and type(data.history)=="table" and
+   choice==read(D.."choice") and not exists(D.."pending") then
+  out.confirmed=true
+  local last=data.history[#data.history]
+  if type(last)=="table" and type(last.delay)=="number" and type(last.time)=="string" then
+   out.delay=last.delay
+   out.when=last.time
+   out.clock=ngx.time()
+  end
+ end
+ return out
+end
 function M.get_status(a)
  if not admin() then return bad("请从可信局域网登录原厂管理员面板。") end
+ if a.inspect=="processes" or a.inspect=="lines" then
+  if ngx.req.get_headers()["X-Carbon-Action"]~="1" then return bad("请从管理面板读取。") end
+  local raw=""
+  if a.inspect=="lines" and exists(D.."enabled") and not exists(D.."pending") then
+   raw=proc("curl -qfsS --max-time 1 -K /etc/carbon/client http://127.0.0.1:19090/proxies/Proxy 2>/dev/null")
+  end
+  local ok,result=pcall(a.inspect=="processes" and process_snapshot or line_snapshot,raw)
+  if not ok then return bad("暂时无法读取状态。") end
+  return result
+ end
  if a.coreProgress==true then return {ok=true,update=progress()} end
  local p=identity();local saved=read(D.."config.json");local active=read(D.."active.json")
  local m,n=read(D.."choice"):match("^(%a+) ([^%c]+)")

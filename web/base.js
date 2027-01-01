@@ -92,12 +92,12 @@ function appearance() {
   if (frame) frame.classList.toggle('dark', night)
 }
 media.addEventListener?.('change', appearance)
-async function rpc(name, args = {}) {
+async function rpc(name, args = {}, signal) {
   const sid = decodeURIComponent(document.cookie.match(/(?:^|;\s*)Admin-Token=([^;]+)/)?.[1] || '')
   if (!sid) throw Error('请先登录管理员面板。')
 
   const res = await fetch('/rpc', {
-    method: 'POST',
+    method: 'POST', signal,
     cache: 'no-store',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-Carbon-Action': '1' },

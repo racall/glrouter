@@ -12,6 +12,7 @@ function bindChoice(s){
   function update(){
     chosenProfile=select.value
     const same=chosenProfile===s.profile
+    q('[data-do=switch-file]',root).textContent=same?'已在使用':'切换'
     q('[data-do=switch-file]',root).disabled=same||!s.enabled||s.pending||!!s.coreUpdate?.busy
     q('#choice-note',root).textContent= !same ? '当前使用「'+s.profileName+'」' :
       s.saved!==s.active?'已保存新配置，尚未生效。':profileList.profiles.length===1?'可在「订阅与节点」添加配置。':'切换后保留当前模式。'
@@ -84,6 +85,7 @@ async function manageProfiles(chosen){
 async function openImport() {
   const state=await rpc('get_status')
   if(active!=='nodes')return
+  syncProtection(state)
   importer={state,kind:'url'}
   drawImport('url')
 }
@@ -92,7 +94,7 @@ function drawImport(kind){
   const current=importer.state
   importer.kind=kind
   importer.parsed=null
-  show(div(section(
+  show(div('<div id="live-lines"></div>'+section(
     title('layers','导入节点',badge(current.profileName||'默认配置',false))+
     div(seg({url:'订阅链接',links:'节点链接',file:'本地文件'},kind,'input:'),'import-tabs')+
     (sub?'<label>订阅地址<input id="source" type="url" inputmode="url" autocapitalize="off" autocorrect="off" maxlength="4096" placeholder="https://…" autocomplete="off" spellcheck="false"></label>':
@@ -102,6 +104,7 @@ function drawImport(kind){
     '<div class="import-status" role="status"></div>','import-source')+
     '<div id="preview"></div>'+
     '<details><summary>支持的节点与导入范围</summary><p>Shadowsocks、VLESS、VMess、Trojan、Hysteria / Hysteria2、TUIC、AnyTLS、HTTP(S)、SOCKS、Naive、SSH、Snell、ShadowTLS。仅导入兼容的单服务器参数。保留中文名称，重复名称自动编号。域名在保存时解析并固定为公网 IPv4。SSH 要求主机公钥。</p><p>订阅上限 512 KiB、1500 条，生成的配置不超过 128 KiB。保留本机路由、DNS、日志与自定义规则。AnyTLS 始终验证服务器证书。多端口跳跃和外部插件不导入。请只使用可信链接。</p></details>','imports'))
+  readLines(current)
   q('#source',root).oninput=()=>{importer.parsed=null;q('#preview',root).replaceChildren();q('.import-status',root).textContent=''}
 }
 function showPreview(parsed){
