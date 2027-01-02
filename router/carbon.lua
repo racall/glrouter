@@ -336,10 +336,112 @@ local function subscription(a)
  if source.url then return {ok=true,body=ngx.encode_base64(data)} end
  return {ok=true,address=data}
 end
+-- These admin-only probes are always manual. Never accept a target from RPC.
+local function diagnostic(action,key)
+ local pid=identity()
+ local choice=read(D.."choice")
+ local mode,tag=choice:match("^(%a+) ([^%c]+)")
+ if not pid or not tag or key~=health_key(pid,choice) then return bad("线路已切换，请刷新重测。") end
+ if mode~="global" and not (action=="diag_delay" and mode=="rule") then return bad("请在全局模式下检测。") end
+ local function stable()
+  if not exists(D.."enabled") or not exists(D.."protected") or exists(D.."pending") or
+   identity()~=pid or read(D.."choice")~=choice or proc("/usr/lib/carbon/net status 2>/dev/null")~="guard\nhooks" then return false end
+  local ok,item=pcall(c.decode,proc("curl -qfsS --max-time 1 -K /etc/carbon/client http://127.0.0.1:19090/proxies/Proxy 2>/dev/null",1500))
+  return ok and type(item)=="table" and item.now==tag
+ end
+ local function json(raw)
+  local ok,v=pcall(c.decode,raw)
+  if ok and type(v)=="table" then return v end
+  return {}
+ end
+ local function risk(v,score,hosting,check)
+  if type(v)~="table" or type(score)~="number" or not (score>=0 and score<=100) or
+   type(hosting)~="boolean" then return end
+  local labels={score=score,datacenter=hosting}
+  for _,k in ipairs({"vpn","proxy","tor"}) do
+   local flag=v[check and k or "is_"..k]
+   if type(flag)~="boolean" then return end
+   labels[k]=flag
+  end
+  if check then
+   if type(v.compromised)~="boolean" then return end
+   labels.compromised=v.compromised
+  end
+  return labels
+ end
+ local function probe()
+  local r={ok=true,key=key}
+  if not stable() then return bad("线路或保护状态不稳定，请稍后重测。") end
+  if action=="diag_delay" then
+   local ms=json(proc("curl -qfsS --max-time 6 -K /etc/carbon/client 'http://127.0.0.1:19090/proxies/Proxy/delay?timeout=5000&url=https%3A%2F%2Fwww.gstatic.com%2Fgenerate_204' 2>/dev/null",6500)).delay
+   if type(ms)~="number" or not (ms>0 and ms<=6000) then return bad("节点延迟检测未收到有效响应。") end
+   r.delay=ms
+  else
+   local trace=proc("curl -qfsS -4 --proxy '' --max-time 5 --max-filesize 4096 --connect-to one.one.one.one:443:127.0.0.1:15460 https://one.one.one.one/cdn-cgi/trace 2>/dev/null",5500)
+   local ip=("\n"..trace.."\n"):match("\nip=([0-9.]+)\n")
+   local country=("\n"..trace.."\n"):match("\nloc=([A-Z][A-Z])\n")
+   if not dofile("/usr/lib/carbon/public.lua")(ip) then return bad("无法核实代理出口。") end
+    -- Serialize each external lookup with explicit stop/release. Recheck
+    -- the original global process inside the lock before sending traffic.
+    local prefix=[[exec 9>/var/lock/carbon-op.lock
+flock -n 9 && test -e /etc/carbon/enabled && test -e /etc/carbon/protected && test ! -e /etc/carbon/pending &&
+grep -q '^global ' /etc/carbon/choice && grep -qF /tmp/carbon/runtime.json /proc/]]..pid..[[/cmdline &&
+/usr/lib/carbon/net verify >/dev/null 2>&1 || exit 1
+]]
+   if action=="diag_rtc" then r.ip=ip
+   elseif action=="diag_dns" then
+    if not country then return bad("无法核实出口地区。") end
+    r.country=country
+    r.regions={}
+    for _=1,3 do
+     -- The client-facing listener exercises the active resolver, not a
+     -- predetermined upstream or the automatic failover probe path.
+     local txt=proc(prefix..[[id=$(hexdump -n4 -e '4/1 "%02x"' /dev/urandom) || exit 1
+dig +time=3 +tries=1 +short @127.0.0.1 -p 15453 "$id-compress.test.dnscheck.tools" TXT 2>/dev/null]],3500)
+     for line in txt:gmatch("[^\r\n]+") do
+      local cc=line:match('^"FROM: .*, ([A-Z][A-Z])"$')
+      if cc then table.insert(r.regions,cc);break end
+     end
+    end
+    if #r.regions==0 then return bad("未获取到递归解析器地区。") end
+   else
+    local curl="curl -qfsS -4 --proxy '' --max-time 5 --max-filesize 16384 "
+    r.country=country
+    local q=json(proc(prefix..curl.."'https://api.ipquery.io/?format=json' 2>/dev/null | head -c 16385",6200))
+    if q.ip==ip and type(q.risk)=="table" then r.ipquery=risk(q.risk,q.risk.risk_score,q.risk.is_datacenter,false) end
+    -- GL 4.9.2 provides a read-only ngx.pipe shim. Read the comparison
+    -- address inside the shell, never in argv or a temporary file. Keep
+    -- the lookup only when it matches the original validated exit.
+    local cmd=prefix..[=[target=$(curl -qfsS -4 --proxy '' --max-time 3 --max-filesize 4096 --connect-to one.one.one.one:443:127.0.0.1:15460 https://one.one.one.one/cdn-cgi/trace 2>/dev/null | sed -n 's/^ip=\([0-9.]*\)$/\1/p')
+TARGET_IP="$target" lua -e 'assert(dofile("/usr/lib/carbon/public.lua")(os.getenv("TARGET_IP")))' 2>/dev/null || exit 1
+printf 'url = "https://proxycheck.io/v3/%s?vpn=1&risk=1"\n' "$target" | ]=]..curl.."-K - 2>/dev/null | head -c 16385"
+    local p=json(proc(cmd,9200))
+    if p.status=="ok" and type(p[ip])=="table" and type(p[ip].detections)=="table" then
+     local v=p[ip].detections
+     r.proxycheck=risk(v,v.risk,v.hosting,true)
+    end
+    if not r.proxycheck and not r.ipquery then return bad("两家风险服务均无有效结果，请稍后重试。") end
+   end
+  end
+  if not stable() then return bad("线路发生变化，请重新检测。") end
+  return r
+ end
+ local fs=require "nixio.fs"
+ local lock=T.."diagnostic.lock"
+ local mtime=fs.stat(lock,"mtime")
+ if mtime and (ngx.time()-mtime>45 or ngx.time()<mtime) then fs.rmdir(lock) end
+ if not fs.mkdir(lock,"700") then return bad("检测正在进行，请稍后重试。") end
+ -- Firmware uses Lua 5.1 cosockets. Never wrap a yielding probe in pcall.
+ -- Failed workers leave only a short-lived directory, no query data.
+ local result=probe()
+ fs.rmdir(lock)
+ return result
+end
 function M.update(a)
  if not admin() or ngx.req.get_headers()["X-Carbon-Action"]~="1" then return bad("请从可信局域网的管理会话操作。") end
  if exists(D.."pending") then return bad("切换尚未完成，已保留阻断。请管理员核对待提交选择并执行恢复检查。") end
  local action=a.action
+ if action=="diag_delay" or action=="diag_rtc" or action=="diag_dns" or action=="diag_ip" then return diagnostic(action,a.ref) end
  if initial() and not ({subscribe=true,resolve_host=true,validate=true,save=true,start=true})[action] then return bad("请先添加节点并启动代理。") end
  if action=="core_check" or action=="core_install" then return core_request(a) end
  if action=="subscribe" or action=="resolve_host" then return subscription(a) end

@@ -1,11 +1,11 @@
 #!/bin/sh
-# GLRouter v1.0.10 — GL-MT3600BE 4.9.2 / CN only
+# GLRouter v1.0.11 — GL-MT3600BE 4.9.2 / CN only
 set -eu
 umask 077
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 fail(){ echo "停止安装。$*" >&2;exit 1; }
 test "$(id -u)" = 0 || fail "需要在路由器的 root SSH 终端执行。"
-echo 'GLRouter 1.0.10  ·  GL-MT3600BE  ·  4.9.2 CN'
+echo 'GLRouter 1.0.11  ·  GL-MT3600BE  ·  4.9.2 CN'
 echo '检查机型、固件和依赖…'
 test "$(cat /tmp/sysinfo/board_name)" = glinet,gl-mt3600be || fail "型号不匹配。"
 test "$(uname -m)" = aarch64 && test "$(uname -r)" = 5.4.281 && test "$(cat /etc/glversion)" = 4.9.2 || fail "仅支持已核验的 4.9.2 固件及内核。"
@@ -62,13 +62,14 @@ if [ "${1:-install}" != verify ];then
  for f in /etc/carbon /usr/lib/carbon /etc/glrouter-restore /etc/init.d/carbon-guard /etc/init.d/carbon-proxy /etc/config/glinjector /etc/glinjector /etc/config/openclash /etc/config/sing-box /etc/init.d/sing-box /usr/lib/opkg/info/luci-app-store.control /etc/config/passwall /etc/config/mihomo;do
   if [ -e "$f" ] || [ -L "$f" ];then fail "已有 $f ，请勿覆盖旧机、插件或旧安装。";fi
  done
+ test -e /sys/class/net/br-lan/ifindex || fail "未找到家庭 LAN 网桥。"
  test "$(cat /proc/sys/net/ipv6/bindv6only)" = 0 || fail "需要双栈 DNS 监听。"
  v6=$(ip6tables -w 3 -t nat -S) || fail "无法检查 IPv6 转发。"
  if printf '%s\n' "$v6"|grep -q 'CB_DNS6';then fail "已有 IPv6 代理规则。";fi
  ip6tables-restore --test --noflush <<'DNS6' || fail "当前内核不支持 LAN 双栈 DNS 转发。"
 *nat
 :CB_DNS6 - [0:0]
--A CB_DNS6 -p udp -m udp --dport 53 -j REDIRECT --to-ports 15453
+-A CB_DNS6 -p udp -m udp --dport 53 -j REDIRECT --to-ports 15458
 -A CB_DNS6 -p tcp -m tcp --dport 53 -j REDIRECT --to-ports 15453
 -I PREROUTING 1 -i br-lan -p tcp -m tcp --dport 53 -m addrtype --dst-type LOCAL -j CB_DNS6
 -I PREROUTING 1 -i br-lan -p udp -m udp --dport 53 -m addrtype --dst-type LOCAL -j CB_DNS6
@@ -84,7 +85,8 @@ DNS6
  done
  if uci -q get firewall.carbon >/dev/null || pidof sing-box clash mihomo xray >/dev/null || nft list table inet carbon >/dev/null 2>&1 || iptables-save|grep -q 'CB_';then fail "已有代理或策略冲突。";fi
  if ip rule show | grep -Eq '^1056:|fwmark 0xcb5[678]' || ip route show table 1056 2>/dev/null | grep -q .;then fail "已有路由策略占用代理所需的标记或路由表。";fi
- if netstat -ln |grep -Eq ':(1545[2-7]|15460|1909[01]) ';then fail "监听端口已占用。";fi
+ sockets=$(netstat -ln) || fail "无法检查监听端口。"
+ if printf '%s\n' "$sockets" |grep -Eq ':(1545[2-8]|15460|1909[01]) ';then fail "监听端口已占用。";fi
  [ "$(df -k /overlay|awk 'END{print $4}')" -gt 160000 ] || fail "持久存储空间不足。"
  nginx -t
  echo '新机预检通过'
@@ -95,8 +97,8 @@ W=$(mktemp -d /tmp/glrouter.XXXXXX)
 trap 'cd /;case "$W" in /tmp/glrouter.??????) rm -rf "$W";;esac' EXIT
 trap 'exit 1' INT TERM HUP
 cd "$W"
-echo '下载 GLRouter v1.0.10，校验插件、代理规则、面板和核心…'
-(ulimit -f 8192;curl -q -4 -fSL --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 150 --max-filesize 4194304 --retry 2 --progress-bar https://github.com/racall/glrouter/releases/download/v1.0.10/carbon.tar.gz -o bundle)
+echo '下载 GLRouter v1.0.11，校验插件、代理规则、面板和核心…'
+(ulimit -f 8192;curl -q -4 -fSL --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 150 --max-filesize 4194304 --retry 2 --progress-bar https://github.com/racall/glrouter/releases/download/v1.0.11/carbon.tar.gz -o bundle)
 echo '@BUNDLE@  bundle' |sha256sum -c - || fail "定制包摘要不符。"
 busybox tar -xzf bundle
 sh prepare

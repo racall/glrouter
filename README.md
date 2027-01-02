@@ -2,18 +2,29 @@
 
 在原厂 GL 管理面板上安装 Carbon 界面、个性化和 sing-box。安装器在路由器本机运行。无需电脑端安装包、GitHub 账号或预装其他脚本。
 
-## 一条命令安装 v1.0.10
+## 一条命令安装 v1.0.11
 
 仅供 **GL-MT3600BE 原厂 4.9.2 CN** 新机，内核 5.4.281，aarch64_cortex-a53。先完成原厂初始化并设置管理员密码。以有线 WAN（eth0）联网，保留默认 LAN 192.168.8.1/24 和 br-lan。从 LAN 口或受信任的本地 Wi-Fi 通过 SSH 以 root 登录路由器，粘贴整行。
 
 ```sh
-f=$(mktemp /tmp/glrouter.XXXXXX) && curl -qfL --proto '=https' --proto-redir '=https' https://github.com/racall/glrouter/releases/download/v1.0.10/install.sh -o "$f" && echo "243e9de934788e8a87c48b328b43abf4ed61f41c627d60f2eff632533a64e0cd  $f" | sha256sum -c - && sh "$f"
+f=$(mktemp /tmp/glrouter.XXXXXX) && curl -qfL --proto '=https' --proto-redir '=https' https://github.com/racall/glrouter/releases/download/v1.0.11/install.sh -o "$f" && echo "53f04484407b579c81074d6321feaef82e056dd232f3f874ee67dbfa8c6ba133  $f" | sha256sum -c - && sh "$f"
 ```
 
 - 需要能通过 IPv4 和 HTTPS 访问 GitHub、Release 资源、raw.githubusercontent.com 及 codeload.github.com。校准时间，预留约 160 MiB 可写空间、110 MiB 可用内存及 65 MiB 临时空间。
 - 必须通过只读固件文件指纹、组件、端口及原厂入口检查。已有 GLInjector、GLRouter、iStore、OpenClash 等冲突项时会停止。不要在现有定制设备上执行或绕过检查。
 - 默认自动安装。想先检查，可在命令末尾加空格和 `menu`，选择预检、仅下载验证、安装或检查已安装服务。也可直接追加 `check`、`verify`、`install` 或 `status`。其中 `verify` 仅在临时目录准备和校验资源，不代表新机安装条件全部通过。
 - 首段脚本及定制包按 SHA-256 固定版本。脚本在路由器上校验上游包和规则，在写入前完成下载。请保持供电，等待「安装成功」。不刷机，无需整机重启。
+
+## v1.0.11 线路检测和无线 DNS 修复
+
+在「代理 → 核心管理 → 线路检测」手动执行单项检测或一键顺序检测。全局模式可以运行全部四项，规则模式可以测试所选节点的延迟。切换线路会清除旧结果。检测不会改写节点、DNS 规则或系统配置。
+
+- **节点延迟**通过 sing-box 延迟接口访问 gstatic 的 HTTPS 204 地址，给出 3 次耗时的中位数和范围。
+- **DNS 泄露**经路由器的客户端 DNS 入口发出 3 个随机 [dnscheck.tools](https://dnscheck.tools/help) TXT 查询，对比递归解析器和 Cloudflare 所见代理出口的国家或地区。地区偏差提示风险，同地区也不能排除浏览器自选加密 DNS 或其他旁路。
+- **WebRTC**由当前浏览器向 Cloudflare STUN 收集 ICE 候选，在浏览器内比较公网候选与路由器查到的代理 IPv4。不会请求摄像头或麦克风。STUN 服务能看到浏览器使用的来源地址。多网卡、其他 VPN 和出口轮换可能导致差异，未获得公网反射地址时不判定为通过。
+- **IP 纯净度**分别展示 [IPQuery](https://ipquery.io/developers/api) 和 [proxycheck.io](https://proxycheck.io/api/) 的风险分及标记。分数越高表示该服务认为风险越高。IPQuery 根据请求来源评分，proxycheck.io 接收代理出口 IPv4 查询。两者标准不同，不合并评分。限流或异常时仅展示有效来源。
+
+家庭 LAN 仍可通过 IPv6 向路由器查询 DNS。来自 br-lan、原目标为本机 UDP 53 的 IPv6 请求转入绑定该网桥的 UDP 15458，阻止直接访问该端口。IPv4 和 IPv6 TCP 沿用原有 DNS 入口。代理出口仍使用 IPv4。启动时若网桥尚未出现，在保护生效的情况下最多等待 10 秒。新机预检同时确认网桥和端口状态。
 
 ## v1.0.10 局域网 DNS 和回退
 

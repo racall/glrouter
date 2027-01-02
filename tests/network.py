@@ -12,9 +12,11 @@ def v4(s): return s.split("<<'RULES'\n",1)[1].split('\nRULES',1)[0]
 assert hashlib.sha256(v4(net).encode()).hexdigest()=='7a7f71c0f40bde814012ba6d95dc2725745a4a0388b48fd942b3013d856d7769', 'IPv4 policy body changed'
 print('IPv4 restore policy identical to v109',flush=True)
 for proto in ('tcp','udp'):
-    allow=f'meta nfproto ipv6 iifname "br-lan" {proto} dport 15453 ct status dnat ct original proto-dst 53 counter accept'
+    port=15458 if proto=="udp" else 15453
+    allow=f'meta nfproto ipv6 iifname "br-lan" {proto} dport {port} ct status dnat ct original proto-dst 53 counter accept'
     deny=f'meta nfproto ipv6 iifname != "lo" {proto} dport 15453 counter drop'
     assert guard.index(allow)<guard.index(deny)
+    if proto=="udp": assert guard.index(allow)<guard.index("udp dport 15458 counter drop")
     assert f'iifname "br-*" {proto} dport 53 counter drop' in guard
     assert f'iifname "br-*" {proto} dport 853 counter drop' in guard
     assert f'iifname != "lo" iifname != "br-*" {proto} dport {{15453-15457, 19090-19091}} counter drop' in guard
@@ -124,12 +126,16 @@ with tempfile.TemporaryDirectory(dir=here) as tmp:
         f.write_text('#!/bin/sh\n'+('cat >"$M/stdin"\n' if name.endswith('restore') else '')+
           'echo "'+name+' $*" >"$M/req"\nread rc <"$M/reply"\ncat "$M/output"\nexit "$rc"\n')
         f.chmod(0o700)
+    delay=root/'bin/sleep'
+    delay.write_text('#!/bin/sh\necho tick >>"$M/ticks"\nif [ -e "$M/late" ];then : >"$M/bridge";fi\n')
+    delay.chmod(0o700)
     s=re.sub('^PATH=.*$', 'export PATH="$M/bin"', net,flags=re.M)
-    for a,b in (('/tmp/carbon','run'),('/etc/carbon','cfg'),('/usr/lib/carbon','lib'),('/var/lock','run'),('/proc/sys/net/ipv6/bindv6only','bind')):
+    for a,b in (('/tmp/carbon','run'),('/etc/carbon','cfg'),('/usr/lib/carbon','lib'),('/var/lock','run'),('/proc/sys/net/ipv6/bindv6only','bind'),('/sys/class/net/br-lan/ifindex','bridge')):
         s=s.replace(a,str(root/b))
     assert 'export PATH="$M/bin"' in s and not re.search(r'(^|[=> ])/(tmp|etc|var|proc|sys|usr)/',s)
     (root/'net').write_text(s)
     (root/'bind').write_text('0\n')
+    (root/'bridge').touch()
     (root/'lib/guard.nft').write_text(guard)
     threading.Thread(target=serve,daemon=True).start()
     run('ready')
@@ -155,17 +161,27 @@ with tempfile.TemporaryDirectory(dir=here) as tmp:
     targets=ref['6nat']['CB_DNS6']
     assert pre[2:]==pristine['6nat']['PREROUTING'] and ref['6nat']['dns_dispatcher']==pristine['6nat']['dns_dispatcher']
     assert sorted(pre[:2])==sorted('-i br-lan -p '+p+' --dport 53 -m addrtype --dst-type LOCAL -j CB_DNS6' for p in ('tcp','udp'))
-    assert sorted(targets)==sorted('-p '+p+' --dport 53 -j REDIRECT --to-ports 15453' for p in ('tcp','udp'))
+    assert sorted(targets)==sorted('-p '+p+' --dport 53 -j REDIRECT --to-ports '+('15458' if p=='udp' else '15453') for p in ('tcp','udp'))
     run('ready')
     assert fw.events==['guard','restore4','restore6'] and fw.tables==ref
     run('activate')
     assert run('status')=='guard\nhooks'
     print('PASS disabled, ready, verify, idempotence, activate, status, br-lan LOCAL TCP/UDP only, dispatcher preserved',flush=True)
-    for what in ('order','lost','duplicate','bad_port','missing_v4','bad_v4_order','lost_guard','lost_rule'):
+    (root/'bridge').unlink()
+    run('verify',False)
+    run('ready',False)
+    assert fw.guard==guard and len((root/'ticks').read_text().splitlines())==10
+    (root/'late').touch()
+    run('ready')
+    run('verify')
+    assert len((root/'ticks').read_text().splitlines())==11
+    print('PASS bounded wait for late bridge under guard',flush=True)
+    for what in ('legacy_udp','order','lost','duplicate','bad_port','missing_v4','bad_v4_order','lost_guard','lost_rule'):
         t=fw.tables['6nat']['PREROUTING']
         if what=='order': t.insert(0,t.pop(2))
         if what=='lost': t.pop(0)
         if what=='duplicate': t.append(t[0])
+        if what=='legacy_udp': fw.tables['6nat']['CB_DNS6'][0]=targets[0].replace('15458','15453')
         if what=='bad_port': fw.tables['6nat']['CB_DNS6'][1]=targets[1].replace('15453','53')
         if what=='missing_v4': fw.tables['4nat']['CB_TCP'].pop(0)
         if what=='bad_v4_order':

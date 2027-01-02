@@ -78,6 +78,7 @@ function core(s) {
   return (
     top +
     div(config + health, 'details') +
+    '<section id="line-tests">'+linePanel(s)+'</section>' +
     (s.firstRun?div('代理尚未开启，当前使用原厂网络。'+(s.savedCount?'开启后使用默认配置中的首个节点。':'请先添加订阅或节点。'),'notice amber'):'') +
     (s.enabled && !s.running && !updating
       ? div('核心异常，原选定节点保持不变。请检查配置或尝试重启。', 'notice amber')
@@ -86,4 +87,58 @@ function core(s) {
       ? div('当前使用' + statusNames[s.mode] + '模式，直连请求会使用真实出口。', 'notice amber')
       : '')
   )
+}
+
+// Manual diagnostics are independent of the sidebar's background health check.
+const lineTests = {
+  delay: ['clock-3','节点延迟','3 次 HTTPS 请求的中位数'],
+  dns: ['globe','DNS 泄露','核对 3 次解析与出口的地区'],
+  rtc: ['network','WebRTC','对比浏览器与代理的公网地址'],
+  ip: ['shield-check','IP 纯净度','两家服务独立评分，风险分越低越好'],
+}
+const lineState = {line:'',results:{},note:'',job:null}
+function lineIdentity(s) {
+  if (!s?.enabled || !s.running || !s.guard || !s.hooks || s.pending ||
+      s.coreUpdate?.busy || !s.healthKey || !['global','rule'].includes(s.mode)) return ''
+  return JSON.stringify([s.healthKey,s.mode,s.selected,s.profile,s.active])
+}
+function resetLineTests(note='') {
+  lineState.job?.controller.abort()
+  Object.assign(lineState,{line:'',results:{},note,job:null})
+}
+function syncLineTests(s) {
+  const line=lineIdentity(s)
+  if(line!==lineState.line){
+    if(lineState.line && (lineState.job || Object.keys(lineState.results).length))
+      resetLineTests('线路或保护状态已变化，原检测结果已清除。')
+    lineState.line=line
+  }
+}
+function linePanel(s) {
+  syncLineTests(s)
+  const {line,results,note,job}=lineState
+  const global=line && s.mode==='global'
+  const banner=!line ? (s.mode==='direct'?'直连模式不检测代理线路。':'请先开启代理，等待核心和转发保护就绪。') :
+    !global ? '规则模式仅支持节点延迟。切换至全局模式可检测全部项目。' : ''
+  const controls=job ? btn('diag_cancel','停止检测','x') : btn('diag_all','一键检测','activity','tint',!global)
+  const cards=Object.entries(lineTests).map(([k,[icon,name,help]])=>{
+    const r=results[k], testing=job?.item===k, queued=job?.queue.includes(k)
+    const expired=r && (Date.now()-r.time>=300000 || Date.now()<r.time)
+    const value=testing?job.progress:queued?'等待检测':expired?'已过期':r?.value||'未检测'
+    const tone=testing?'working':queued||expired||!r?'idle':r.tone
+    const detail=expired?'超过 5 分钟，请重新检测。':testing||queued?help:r?.detail||help
+    const scores=!testing&&!queued&&!expired&&r?.scores
+    const body=scores?div(scores.map(({source,score,tags})=>
+      div(row(esc(source),'<b>'+esc(score)+'</b>')+(tags?'<small>'+esc(tags)+'</small>':''),'line-source')
+    ).join(''),'line-scores'):div(esc(value),'line-value '+tone)
+    return div(
+      row(flex(ico(icon)+name),btn('diag_'+k,r?'重测':'检测','','line-run',!!job||!line||(!global&&k!=='delay'))) +
+      body + '<small>'+esc(detail)+'</small>',
+      'line-item')
+  }).join('')
+  return title('activity','线路检测',controls) +
+    (banner||note?div(esc([banner,note].filter(Boolean).join(' ')),'line-note'):'') +
+    '<div class="line-grid" aria-live="polite">'+cards+'</div>'+
+    div('仅手动检测，结果保留 5 分钟。检测会访问 gstatic、Cloudflare 和 dnscheck.tools。'+
+      'DNS 仅检测路由器，不含客户端加密 DNS。Cloudflare STUN 可见本浏览器的公网出口，地址仅在本页比对。IPQuery 和 proxycheck.io 会收到代理出口 IP。','line-info')
 }

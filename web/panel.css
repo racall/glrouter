@@ -1896,3 +1896,71 @@ main.v2 .three {
 .v2 .three .num {
   margin-top: 14px;
 }
+
+#line-tests {
+  margin-top: 18px;
+  container-type: inline-size;
+}
+.line-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 17px 0 14px;
+}
+.line-item {
+  min-width: 0;
+  padding: 13px 16px 16px;
+  border-radius: 14px;
+  background: var(--low);
+}
+.line-item .flex {
+  gap: 7px;
+  font-weight: 550;
+}
+.line-item .icon {
+  width: 17px;
+  height: 17px;
+  color: var(--a2);
+}
+.v2 .line-run {
+  min-height: 32px;
+  padding: 5px 11px;
+  font-size: 13px;
+  border-radius: 9px;
+}
+.line-value {
+  margin: 15px 0 5px;
+  font-size: 21px;
+  font-weight: 630;
+  letter-spacing: -.35px;
+  overflow-wrap: anywhere;
+}
+.line-value.idle {color: var(--m);font-size: 18px;line-height: 30px}
+.line-value.good {color: var(--g)}
+.line-value.warn {color: var(--red)}
+.line-value.working {color: var(--a2)}
+.line-info, .line-note, .line-item small {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--m);
+  overflow-wrap: anywhere;
+}
+.line-note {margin-top: 12px;color: var(--a2)}
+@container (max-width: 888px) {
+  .line-grid {grid-template-columns: repeat(2, minmax(0,1fr))}
+}
+@container (max-width: 438px) {
+  .line-grid {grid-template-columns: minmax(0,1fr);gap: 8px}
+  .line-item {padding: 10px 13px 12px}
+  .line-value {margin: 5px 0 2px;font-size: 19px}
+  .v2 .line-run {min-height: 36px;padding-inline: 14px}
+}
+@supports not (container-type: inline-size) {
+  .line-grid {grid-template-columns: repeat(auto-fit,minmax(min(100%,215px),1fr))}
+}
+.line-scores {margin: 8px 0 10px}
+.line-source + .line-source {border-top: 1px solid var(--border);padding-top: 7px;margin-top: 7px}
+.line-source .row {flex-wrap: wrap;gap: 2px 5px;font-size: 13px}
+.line-source b {font-size: 14px;font-weight: 620}
+.line-source small {margin-top: 1px}

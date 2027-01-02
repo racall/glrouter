@@ -57,17 +57,21 @@ async function load() {
     const db = q('header [data-do="dashboard"]', root)
     if (db) db.disabled = !s.running
     if (p==='core') {
+      syncLineTests(s)
       if(!profileList||profileList.selected!==s.profile||profileList.expires<Date.now()||profileList.saved!==s.saved){
         const list=await rpc('get_config',{version:'profiles'})
         if(active!==p||busy||dialog)return
         profileList={...list,saved:s.saved,expires:Date.now()+30000}
       }
       watchCore(s.coreUpdate)
-      if(root.activeElement?.id==='file-choice'&&!s.coreUpdate?.busy)return
+      if(root.activeElement?.id==='file-choice'&&!s.coreUpdate?.busy){paintLineTests();return}
+      const focus=root.activeElement?.dataset.do
       show(core(s))
       bindChoice(s)
+      if(focus?.startsWith('diag_'))q('[data-do="'+CSS.escape(focus)+'"]',root)?.focus({preventScroll:true})
     }else show(home(s))
   } catch (e) {
+    if(p==='core'&&active===p)resetLineTests('设备状态读取失败，请重新检测。')
     if (active === p && !edit)
       show(section(div(esc(e.message), 'errors') + btn('again', '重试', 'refresh-cw')))
   } finally {
@@ -80,6 +84,8 @@ function openDash() {
 }
 async function perform(k) {
   if (busy || dialog) return
+  if(k.startsWith('diag_'))return runLineTests(k.slice(5))
+  if(active==='core'&&typeof cancelLineTests==='function')cancelLineTests()
   if(k==='process:cpu'||k==='process:rss')return inspectProcesses(k.slice(8))
   if (k === 'dashboard') {
     openDash()
@@ -212,6 +218,7 @@ function startPage(){
   else renderPage(p)
 }
 function renderPage(p){
+  resetLineTests()
   if(dialog?.tagName==='DIALOG')dialog.close()
   profileList=null
   chosenProfile=''
@@ -253,3 +260,171 @@ function renderPage(p){
   load()
   timer = setInterval(load, 2000)
 }
+
+// Keep candidates and the comparison address local to this invocation.
+function candidateIP(raw) {
+  if(typeof raw!=='string')return null
+  let ip=raw.toLowerCase()
+  if(ip.endsWith('.local')||ip.endsWith('.local.'))return ''
+  if(ip.includes(':')){
+    try { ip=new URL('http://['+ip+']/').hostname.slice(1,-1) } catch { return null }
+    const mapped=ip.match(/^::ffff:([a-f0-9]+):([a-f0-9]+)$/)
+    if(mapped){
+      const octets=mapped.slice(1).flatMap(v=>[parseInt(v,16)>>8,parseInt(v,16)&255])
+      return candidateIP(octets.join('.'))
+    }
+    if(/^[23][a-f\d]{3}:/.test(ip)&&!ip.startsWith('2001:db8:'))return ip
+    return ''
+  }
+  const parts=ip.split('.')
+  if(parts.length!==4||!parts.every(n=>/^(0|[1-9]\d{0,2})$/.test(n)&&Number(n)<256))return null
+  const [a,b,c]=parts.map(Number)
+  if(a===0||a===10||a===127||a>=224||a===169&&b===254||a===172&&b>=16&&b<=31||
+    a===100&&b>=64&&b<=127||a===192&&b===168||a===192&&b===0&&(c===0||c===2)||
+    a===198&&(b===18||b===19||b===51&&c===100)||a===203&&b===0&&c===113)return ''
+  return ip
+}
+function rtcResult(expected,signal){
+  if(!candidateIP(expected)||expected.includes(':'))throw Error()
+  return new Promise(resolve=>{
+    let pc,timer,done=false,matched=false,unknown=false,mismatch=false
+    const stop=()=>finish(false)
+    function finish(complete){
+      if(done)return
+      done=true
+      clearTimeout(timer)
+      signal.removeEventListener('abort',stop)
+      if(pc){pc.onicecandidate=pc.onicegatheringstatechange=null;pc.close()}
+      if(mismatch)return resolve(['warn','出口不一致','发现其他公网地址，存在泄露风险。'])
+      if(!complete||unknown||!matched)return resolve(['idle','无法确认',
+        !complete?'浏览器不支持或收集未完成。':unknown?'部分候选地址无法识别。':'未取得公网反射地址。'])
+      resolve(['good','出口一致','本次公网候选均匹配代理出口。'])
+    }
+    if(signal.aborted)return stop()
+    signal.addEventListener('abort',stop,{once:true})
+    timer=setTimeout(stop,8500)
+    try{
+      pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'}]})
+      pc.onicecandidate=({candidate:c})=>{
+        if(!c)return finish(true)
+        if(c.candidate==='')return
+        const fields=(c.candidate||'').trim().split(/\s+/)
+        const type=c.type||fields[7]
+        if(!type){unknown=true;return}
+        if(type!=='host'&&type!=='srflx')return
+        const ip=candidateIP(c.address||fields[4])
+        if(ip===null)unknown=true
+        else if(ip&&ip!==expected)mismatch=true
+        else if(ip===expected&&type==='srflx')matched=true
+      }
+      pc.onicegatheringstatechange=()=>{
+        if(pc.iceGatheringState==='complete')finish(true)
+      }
+      pc.createDataChannel('probe')
+      pc.createOffer().then(offer=>{if(!done)return pc.setLocalDescription(offer)}).catch(stop)
+    }catch{stop()}
+  })
+}
+function diagnosticResult(item,r,signal){
+  const country=v=>typeof v==='string'&&/^[A-Z]{2}$/.test(v)&&v!=='ZZ'
+  if(item==='rtc')return rtcResult(r.ip,signal)
+  if(item==='dns'){
+    if(!country(r.country))throw Error()
+    const regions=Array.isArray(r.regions)?r.regions.filter(country).slice(0,3):[]
+    const mismatch=regions.some(v=>v!==r.country)
+    const few=regions.length<3
+    return [mismatch?'warn':few?'idle':'good',mismatch?'地区不一致':few?'样本不足':'地区一致',
+      '出口 '+r.country+' · DNS '+(regions.join(' / ')||'—')+(few?' · 样本不足 '+regions.length+'/3':'')]
+  }
+  const scores=['ipquery','proxycheck'].map(provider=>{
+    const source=provider==='ipquery'?'IPQuery':'proxycheck.io'
+    const flags={vpn:'VPN',proxy:'代理',tor:'Tor',datacenter:'数据中心'}
+    if(provider==='proxycheck')flags.compromised='疑似失陷'
+    const v=r[provider]
+    if(!Number.isFinite(v?.score)||v.score<0||v.score>100||Object.keys(flags).some(k=>typeof v[k]!=='boolean'))
+      return {source,score:'服务不可用'}
+    const tags=Object.keys(flags).filter(k=>v[k]).map(k=>flags[k])
+    return {source,score:v.score+' / 100',tags:tags.join(' / ')||'未标记风险类型'}
+  })
+  return ['plain','', (country(r.country)?'出口 '+r.country+' · ':'')+'风险分越低越好，两家标准不同。',scores]
+}
+function paintLineTests(){
+  const el=active==='core'&&q('#line-tests',root)
+  if(el)el.innerHTML=linePanel(info)
+}
+function cancelLineTests(){
+  if(!lineState.job)return
+  lineState.job.controller.abort()
+  lineState.job=null
+  lineState.note='已停止，未完成的检测不计入结果。'
+  paintLineTests()
+}
+async function runLineTests(which){
+  if(active!=='core'||document.hidden)return
+  if(which==='cancel')return cancelLineTests()
+  const s=info,line=lineIdentity(s)
+  if(!line||line!==lineState.line||lineState.job||(which!=='delay'&&s.mode!=='global'))return
+  if(which!=='all'&&!Object.hasOwn(lineTests,which))return
+  const queue=which==='all'?Object.keys(lineTests):[which]
+  const job=lineState.job={controller:new AbortController(),queue}
+  const signal=job.controller.signal
+  lineState.note=''
+  for(const k of queue)delete lineState.results[k]
+  const valid=()=>lineState.job===job&&!signal.aborted&&!document.hidden&&active==='core'&&
+    lineIdentity(info)===line&&host?.isConnected
+  async function sample(){
+    const c=new AbortController(),stop=()=>c.abort()
+    const timeout=setTimeout(stop,25000)
+    signal.addEventListener('abort',stop,{once:true})
+    try{
+      const r=await rpc('update',{action:'diag_'+job.item,ref:s.healthKey},c.signal)
+      if(!valid()||c.signal.aborted||!r?.ok)throw Error()
+      if(r.key!==s.healthKey)throw Error('线路已切换')
+      return r
+    }finally{
+      clearTimeout(timeout)
+      signal.removeEventListener('abort',stop)
+    }
+  }
+  try{
+    while(queue.length&&valid()){
+      const item=job.item=queue.shift()
+      job.progress='检测中…'
+      paintLineTests()
+      let result
+      try{
+        if(item==='delay'){
+          const delays=[]
+          for(let n=1;n<=3;n++){
+            job.progress='检测中 '+n+'/3'
+            paintLineTests()
+            const {delay}=await sample()
+            if(!Number.isFinite(delay)||delay<=0)throw Error()
+            delays.push(delay)
+          }
+          const median=[...delays].sort((a,b)=>a-b)[1]
+          result=['plain',median+' ms','3 次中位数 · '+delays.join(' / ')+' ms']
+        }else result=await diagnosticResult(item,await sample(),signal)
+      }catch(e){
+        if(!valid())break
+        if(/^线路(已切换|或保护|发生变化)|^切换尚未完成/.test(e?.message)){
+          resetLineTests('线路已变化，请确认当前节点后重测。')
+          paintLineTests()
+          break
+        }
+        if(item==='dns'&&e?.message==='未获取到递归解析器地区。')
+          result=['idle','样本不足','未获得有效地区，请稍后重试。']
+        else if(item==='ip'&&e?.message==='两家风险服务均无有效结果，请稍后重试。')
+          result=diagnosticResult(item,{})
+        else result=['idle','检测失败','请检查线路或稍后重试。']
+      }
+      if(!valid())break
+      const [tone,value,detail,scores]=result
+      lineState.results[item]={tone,value,detail,scores,time:Date.now()}
+    }
+  }finally{
+    if(lineState.job===job){lineState.job=null;paintLineTests()}
+  }
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelLineTests()})
+window.addEventListener('pagehide',cancelLineTests)

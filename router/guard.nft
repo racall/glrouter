@@ -12,8 +12,9 @@ table inet carbon {
  }
  chain localin {
   type filter hook input priority -10; policy accept;
-  meta nfproto ipv6 iifname "br-lan" udp dport 15453 ct status dnat ct original proto-dst 53 counter accept
+  meta nfproto ipv6 iifname "br-lan" udp dport 15458 ct status dnat ct original proto-dst 53 counter accept
   meta nfproto ipv6 iifname "br-lan" tcp dport 15453 ct status dnat ct original proto-dst 53 counter accept
+  udp dport 15458 counter drop
   meta nfproto ipv6 iifname != "lo" udp dport 15453 counter drop
   meta nfproto ipv6 iifname != "lo" tcp dport 15453 counter drop
   iifname "br-*" udp dport 53 counter drop

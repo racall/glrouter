@@ -24,17 +24,19 @@ guard_ok(){
 }
 # Only DNS addressed to this router on the home LAN. No guest/WAN changes.
 dns6_ok(){
+ [ -e /sys/class/net/br-lan/ifindex ] || return 1
  [ "$(cat /proc/sys/net/ipv6/bindv6only)" = 0 ] || return 1
  v6=$(ip6tables -w 3 -t nat -S) || return 1
  # Reuse only a previously validated, byte-identical kernel listing.
- digest=$(printf '%s' "$v6"|sha256sum) || return 1
+ digest=$(printf 'lan6-udp-15458\n%s' "$v6"|sha256sum) || return 1
  if [ -s "$T/verified6" ] && read -r prev <"$T/verified6" && [ "$prev" = "$digest" ];then return 0;fi
  first=$(printf '%s\n' "$v6" |grep '^-A PREROUTING ' |head -2)
  [ "$(printf '%s\n' "$first"|grep -c ' -j CB_DNS6$')" = 2 ] || return 1
  [ "$(printf '%s\n' "$v6"|grep -c '^-A .*CB_DNS6')" = 4 ] || return 1
  for proto in udp tcp;do
   ip6tables -w 3 -t nat -C PREROUTING -i br-lan -p "$proto" --dport 53 -m addrtype --dst-type LOCAL -j CB_DNS6 || return 1
-  ip6tables -w 3 -t nat -C CB_DNS6 -p "$proto" --dport 53 -j REDIRECT --to-ports 15453 || return 1
+  case "$proto" in udp) port=15458;; tcp) port=15453;; esac
+  ip6tables -w 3 -t nat -C CB_DNS6 -p "$proto" --dport 53 -j REDIRECT --to-ports "$port" || return 1
  done
  printf '%s\n' "$digest" >"$T/verified6"
 }
@@ -96,6 +98,13 @@ case "${1:-}" in
  [ -e "$D/enabled" ] || exit 0
  if verify 2>/dev/null;then exit 0;fi
  guard "$B/guard.nft"
+ # Keep the guard sealed while a slow boot brings up the LAN bridge.
+ tries=0
+ while [ ! -e /sys/class/net/br-lan/ifindex ];do
+  [ "$tries" -lt 10 ] || exit 1
+  sleep 1
+  tries=$((tries+1))
+ done
  test "$(cat /proc/sys/net/ipv6/bindv6only)" = 0
  clear
  ip route add local 0.0.0.0/0 dev lo table 1056
@@ -151,7 +160,7 @@ RULES
  ip6tables-restore -w 4 --noflush <<'DNS6'
 *nat
 :CB_DNS6 - [0:0]
--A CB_DNS6 -p udp -m udp --dport 53 -j REDIRECT --to-ports 15453
+-A CB_DNS6 -p udp -m udp --dport 53 -j REDIRECT --to-ports 15458
 -A CB_DNS6 -p tcp -m tcp --dport 53 -j REDIRECT --to-ports 15453
 -I PREROUTING 1 -i br-lan -p tcp -m tcp --dport 53 -m addrtype --dst-type LOCAL -j CB_DNS6
 -I PREROUTING 1 -i br-lan -p udp -m udp --dport 53 -m addrtype --dst-type LOCAL -j CB_DNS6

@@ -189,7 +189,7 @@ end
 out[#out+1]={type="direct",tag="direct",domain_resolver="domestic",routing_mark=0xcb58}
 local defaultMode=({global="Global",rule="Rule",direct="Direct"})[mode]
 local secret=read(dir.."api.key"):match("%x+");assert(#secret>=48)
-local rules={{inbound=test and "dns-in" or {"dns-in","local-dns"},action="hijack-dns"},{action="sniff",timeout="400ms"},{protocol="dns",action="hijack-dns"}}
+local rules={{inbound=test and "dns-in" or {"dns-in","local-dns","dns-lan6"},action="hijack-dns"},{action="sniff",timeout="400ms"},{protocol="dns",action="hijack-dns"}}
 local dns={servers=profile.dns.servers,rules={},final=profile.dns.final,strategy=profile.dns.strategy}
 dns.servers[2].routing_mark=0xcb58
 if mode=="global" then
@@ -242,6 +242,19 @@ local c={log={level=profile.log.level,timestamp=true},services={{type="api",tag=
  dns=dns,
  inbounds={{type="direct",tag="local-dns",listen="127.0.0.1",listen_port=15452},{type="direct",tag="dns-in",listen="::",listen_port=15453},{type="redirect",tag="tcp-in",listen="0.0.0.0",listen_port=15454},{type="tproxy",network="udp",tag="udp-in",listen="0.0.0.0",listen_port=15455}},
  outbounds=out,route=route}
+-- Keep the canonical profile portable. On Linux a link-local UDP reply
+-- needs the incoming interface even when batched I/O loses its scope ID.
+-- Do not bind the shared IPv4, loopback or guest listener to the LAN.
+if not test then
+ table.insert(c.inbounds,{type="direct",network="udp",tag="dns-lan6",listen="::",listen_port=15458,bind_interface="br-lan"})
+ for _,r in ipairs(dns.rules) do
+  if type(r.inbound)=="table" then
+   for _,tag in ipairs(r.inbound) do
+    if tag=="dns-in" then table.insert(r.inbound,"dns-lan6");break end
+   end
+  end
+ end
+end
 -- Direct issues only real answers. Test instances never open the live cache.
 local fake=false
 for i=#dns.servers,1,-1 do
