@@ -1,11 +1,11 @@
 #!/bin/sh
-# GLRouter v1.0.9 — GL-MT3600BE 4.9.2 / CN only
+# GLRouter v1.0.10 — GL-MT3600BE 4.9.2 / CN only
 set -eu
 umask 077
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 fail(){ echo "停止安装。$*" >&2;exit 1; }
 test "$(id -u)" = 0 || fail "需要在路由器的 root SSH 终端执行。"
-echo 'GLRouter 1.0.9  ·  GL-MT3600BE  ·  4.9.2 CN'
+echo 'GLRouter 1.0.10  ·  GL-MT3600BE  ·  4.9.2 CN'
 echo '检查机型、固件和依赖…'
 test "$(cat /tmp/sysinfo/board_name)" = glinet,gl-mt3600be || fail "型号不匹配。"
 test "$(uname -m)" = aarch64 && test "$(uname -r)" = 5.4.281 && test "$(cat /etc/glversion)" = 4.9.2 || fail "仅支持已核验的 4.9.2 固件及内核。"
@@ -16,7 +16,7 @@ c2a66adcc50da2dfab0a422c02211b38ef7e80f3acc212a3c5cdebeb3e8a5897  /rom/www/gl_ho
 015ee7e08c2ef17a6d596f8bf1f9da2602682f8adbdd7fded849908876bc3868  /rom/etc/hotplug.d/iface/98-gl-dpi
 ac94f3046a316feaafbb184e5cd60b8e6ac932c08dbbb906dac4cb17fef7422c  /rom/usr/lib/opkg/info/kmod-ipt-tproxy.control
 PIN
-for tool in uci jq lua ip nft iptables iptables-save iptables-restore curl openssl busybox gzip md5sum sha256sum hexdump flock timeout nginx cmp fw3 netstat dig dnsmasq start-stop-daemon logger pidof;do
+for tool in uci jq lua ip nft ip6tables ip6tables-restore iptables iptables-save iptables-restore curl openssl busybox gzip md5sum sha256sum hexdump flock timeout nginx cmp fw3 netstat dig dnsmasq start-stop-daemon logger pidof;do
  command -v "$tool" >/dev/null || fail "缺少 $tool"
 done
 lua -e 'require "socket";require "cjson";require "uci"'
@@ -62,6 +62,18 @@ if [ "${1:-install}" != verify ];then
  for f in /etc/carbon /usr/lib/carbon /etc/glrouter-restore /etc/init.d/carbon-guard /etc/init.d/carbon-proxy /etc/config/glinjector /etc/glinjector /etc/config/openclash /etc/config/sing-box /etc/init.d/sing-box /usr/lib/opkg/info/luci-app-store.control /etc/config/passwall /etc/config/mihomo;do
   if [ -e "$f" ] || [ -L "$f" ];then fail "已有 $f ，请勿覆盖旧机、插件或旧安装。";fi
  done
+ test "$(cat /proc/sys/net/ipv6/bindv6only)" = 0 || fail "需要双栈 DNS 监听。"
+ v6=$(ip6tables -w 3 -t nat -S) || fail "无法检查 IPv6 转发。"
+ if printf '%s\n' "$v6"|grep -q 'CB_DNS6';then fail "已有 IPv6 代理规则。";fi
+ ip6tables-restore --test --noflush <<'DNS6' || fail "当前内核不支持 LAN 双栈 DNS 转发。"
+*nat
+:CB_DNS6 - [0:0]
+-A CB_DNS6 -p udp -m udp --dport 53 -j REDIRECT --to-ports 15453
+-A CB_DNS6 -p tcp -m tcp --dport 53 -j REDIRECT --to-ports 15453
+-I PREROUTING 1 -i br-lan -p tcp -m tcp --dport 53 -m addrtype --dst-type LOCAL -j CB_DNS6
+-I PREROUTING 1 -i br-lan -p udp -m udp --dport 53 -m addrtype --dst-type LOCAL -j CB_DNS6
+COMMIT
+DNS6
  cmp -s /rom/www/gl_home.html /www/gl_home.html || fail "原厂入口已有改动。"
  cmp -s /rom/www/js/app.2154ceec.js.gz /www/js/app.2154ceec.js.gz || fail "管理程序不是原版。"
  test "$(uci -q get network.lan.ipaddr)" = 192.168.8.1 && test "$(uci -q get network.lan.netmask)" = 255.255.255.0 && test "$(uci -q get network.lan.device)" = br-lan || fail "要求原厂 LAN 192.168.8.1/24 和 br-lan。"
@@ -83,8 +95,8 @@ W=$(mktemp -d /tmp/glrouter.XXXXXX)
 trap 'cd /;case "$W" in /tmp/glrouter.??????) rm -rf "$W";;esac' EXIT
 trap 'exit 1' INT TERM HUP
 cd "$W"
-echo '下载 GLRouter v1.0.9，校验插件、代理规则、面板和核心…'
-(ulimit -f 8192;curl -q -4 -fSL --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 150 --max-filesize 4194304 --retry 2 --progress-bar https://github.com/racall/glrouter/releases/download/v1.0.9/carbon.tar.gz -o bundle)
+echo '下载 GLRouter v1.0.10，校验插件、代理规则、面板和核心…'
+(ulimit -f 8192;curl -q -4 -fSL --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 150 --max-filesize 4194304 --retry 2 --progress-bar https://github.com/racall/glrouter/releases/download/v1.0.10/carbon.tar.gz -o bundle)
 echo '@BUNDLE@  bundle' |sha256sum -c - || fail "定制包摘要不符。"
 busybox tar -xzf bundle
 sh prepare

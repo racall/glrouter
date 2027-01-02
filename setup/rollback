@@ -15,14 +15,43 @@ if [ -f success ];then
  test -z "$(uci changes)"
 fi
 test ! -f restored
-if [ -x /etc/init.d/carbon-proxy ];then
- /etc/init.d/carbon-proxy stop >/dev/null 2>&1 || :
- /etc/init.d/carbon-proxy disable || :
+# Resolve DHCP first so a failed reload can be retried with the app intact.
+sh ./lease-policy restore "$R"
+proxy=/etc/init.d/carbon-proxy
+guard=/etc/init.d/carbon-guard
+net=/usr/lib/carbon/net
+disable(){
+ if [ -x "$1" ];then
+  if "$1" enabled;then "$1" disable;fi
+  if "$1" enabled;then echo '停用启动项失败，已中止回退。' >&2;exit 6;fi
+ fi
+}
+if [ -e /etc/carbon/protected ];then "$net" seal;fi
+if [ -x "$proxy" ];then
+ "$proxy" stop >/dev/null 2>&1 || :
 fi
-if [ -x /etc/init.d/carbon-guard ];then /etc/init.d/carbon-guard disable || :;fi
-if [ -x /usr/lib/carbon/net ] && [ -e /etc/carbon/protected ];then
- /usr/lib/carbon/net detach
- if nft list table inet carbon >/dev/null 2>&1;then nft delete table inet carbon;fi
+if [ -x "$proxy" ] || [ -e /etc/carbon/protected ];then
+ for t in 1 2 3 4 5;do pidof sing-box >/dev/null || break;sleep 1;done
+ if pidof sing-box >/dev/null;then echo '核心仍在运行，保留保护与配置。' >&2;exit 6;fi
+fi
+if [ -e /etc/carbon/protected ];then
+ "$net" detach
+ for tab in nat mangle;do
+  rules=$(iptables -w 3 -t "$tab" -S)
+  if printf '%s\n' "$rules"|grep -qE '(^| )CB_';then exit 6;fi
+ done
+ rules=$(ip6tables -w 3 -t nat -S)
+ if printf '%s\n' "$rules"|grep -qE '(^| )CB_DNS6( |$)';then exit 6;fi
+ routes=$(ip rule)
+ if printf '%s\n' "$routes"|grep -q '^1056:.*0xcb56.*1056';then exit 6;fi
+ routes=$(ip -4 route show table all)
+ if printf '%s\n' "$routes"|grep -Eq '^local (default|0[.]0[.]0[.]0/0) dev lo table 1056( |$)';then exit 6;fi
+fi
+disable "$proxy"
+disable "$guard"
+if [ -e /etc/carbon/protected ];then
+ # seal installed the table above. A missing table or failed delete is an error.
+ nft delete table inet carbon || { "$guard" enable;exit 6; }
 fi
 if [ -f success ];then
  if sha256sum -c installed-firewall.sha256 >/dev/null 2>&1;then
@@ -36,8 +65,6 @@ else
  uci -q revert upgrade || :
  cp -p firewall /etc/config/firewall
 fi
-dhcp_error=0
-sh ./lease-policy restore "$R" || dhcp_error=1
 if [ -f netifyd ];then
  uci -q revert netifyd || :
  cp -p netifyd /etc/config/netifyd
@@ -66,7 +93,6 @@ nginx -t
 nginx -s reload
 if [ -e dpi-was-active ];then /etc/init.d/gl_dpi start >/dev/null 2>&1 || :;fi
 if [ -e netify-was-active ];then /etc/init.d/netifyd start >/dev/null 2>&1 || :;fi
-test "$dhcp_error" = 0 || { echo "请检查 DHCP 还原状态";exit 1; }
 touch restored
 sync
 echo '已还原管理入口和原厂联网。回退副本留在 /etc/glrouter-restore，请妥善保护。'

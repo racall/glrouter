@@ -26,7 +26,11 @@ if [ -f /etc/config/netifyd ];then
 elif pidof netifyd >/dev/null;then exit 1
 fi
 sh lease-policy pre "$R"
-mkdir "$R"
+final=$R
+R=$(mktemp -d /etc/.glrouter-restore.XXXXXX)
+stage=$R
+trap 'rm -rf "$stage"' EXIT
+trap 'exit 1' HUP INT TERM
 cp -p /etc/config/firewall /etc/config/upgrade /www/gl_home.html "$R/"
 cp -p "$H" "$R/dpi"
 cp created rollback lease-policy "$R/"
@@ -45,6 +49,9 @@ if ps w|grep -q '[/]usr/bin/gl-dpi';then touch "$R/dpi-was-active";fi
 (cd "$R";sha256sum dpi firewall upgrade gl_home.html enabled created rollback lease-policy dhcp.before noping.before dhcp.sha256 >before.sha256;if [ -f netifyd ];then sha256sum netifyd >>before.sha256;fi;sha256sum -c before.sha256 >/dev/null)
 touch "$R/snapshot"
 sync
+test ! -e "$final" && test ! -L "$final" || exit 1
+mv "$stage" "$final"
+R=$final
 trap 'trap - EXIT HUP INT TERM;echo "安装未完成，正在回退";sh "$R/rollback";exit 1' EXIT
 trap 'exit 1' HUP INT TERM
 put(){

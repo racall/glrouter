@@ -28,6 +28,9 @@ sample(){
  sed -n 's/^"FROM: .*, \([A-Z][A-Z]\)"$/\1/p' |head -1
 }
 status(){
+ # Serialize the validation and final rename with mode and node changes.
+ exec 9>/var/lock/carbon-op.lock
+ flock -n 9 || return 0
  current || return 0
  printf '%s %s %s %s\n' "$1" "$provider" "$exitcc" "$observed" >"$T/region-status.$$"
  mv "$T/region-status.$$" "$T/region-status"
@@ -37,9 +40,15 @@ case "$1" in
  render)
   f=$2
   rm -f "$T/region-status"
-  test -s "$T/region-choice" || exit 0
-  read -r who provider <"$T/region-choice" || exit 0
-  if [ "$who" != "$(identity "$f")" ];then rm -f "$T/region-choice";exit 0;fi
+  if [ -s "$T/region-choice" ];then
+   read -r who provider <"$T/region-choice" || exit 0
+   if [ "$who" != "$(identity "$f")" ];then rm -f "$T/region-choice";provider=;fi
+  else provider=;fi
+  if [ -z "$provider" ] && [ -s "$T/region-history" ];then
+   # Reuse a recent verified selection if the user switches back to this node.
+   now=$(cut -d. -f1 /proc/uptime)
+   provider=$(awk -v n="$now" -v id="$(identity "$f")" '$1==id && $2<=n && n-$2<600 {print $3;exit}' "$T/region-history")
+  fi
   case "$provider" in google|quad9) ;; *) exit 0;;esac
   jq -ec --arg p "$provider" '.dns.final=$p | .route.default_domain_resolver=$p |
    (.route.rules[] | select(.action=="resolve" and .server=="remote").server)=$p' "$f" >"$f.dns"
@@ -49,7 +58,15 @@ case "$1" in
   case "$3" in remote|google|quad9) ;; *) exit 1;; esac
   printf '%s %s\n' "$(identity "$live")" "$3" >"$T/region-choice.new"
   mv "$T/region-choice.new" "$T/region-choice"
-  cut -d. -f1 /proc/uptime >"$T/region-changed";;
+  now=$(cut -d. -f1 /proc/uptime)
+  who=$(identity "$live")
+  {
+   printf '%s %s %s\n' "$who" "$now" "$3"
+   if [ -s "$T/region-history" ];then
+    awk -v n="$now" -v id="$who" '$1!=id && $2<=n && n-$2<600 && NR<=63' "$T/region-history"
+   fi
+  } >"$T/region-history.new"
+  mv "$T/region-history.new" "$T/region-history";;
  probe|check)
   if [ "$1" = probe ];then
    key=$2
@@ -72,10 +89,13 @@ case "$1" in
   fi
   if [ "$observed" = "$exitcc" ];then status match;exit;fi
   # Never restart due to a timeout or a single GeoIP outlier. Limit changes
-  # across all nodes even if the region service starts oscillating.
+  # per outbound. Other nodes must still get an independent check.
   current || exit 1
   if [ "$(sample "$provider")" != "$observed" ];then status inconsistent;exit;fi
-  last=$(cat "$T/region-changed" 2>/dev/null || echo 0)
+  last=0
+  if [ -s "$T/region-history" ];then
+   last=$(awk -v id="$(identity "$live")" '$1==id && $2 ~ /^[0-9]+$/ {v=$2;exit} END{print v+0}' "$T/region-history")
+  fi
   now=$(cut -d. -f1 /proc/uptime)
   if [ "$last" -gt 0 ] && [ $((now-last)) -lt 600 ];then status cooldown;exit;fi
   for other in remote google quad9;do

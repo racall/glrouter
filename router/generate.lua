@@ -240,7 +240,7 @@ end
 local c={log={level=profile.log.level,timestamp=true},services={{type="api",tag="dashboard-api",listen="127.0.0.1",listen_port=19091,secret=secret,dashboard="/usr/lib/carbon/dashboard"}},
  experimental={clash_api={default_mode=defaultMode,external_controller="127.0.0.1:19090",secret=secret}},
  dns=dns,
- inbounds={{type="direct",tag="local-dns",listen="127.0.0.1",listen_port=15452},{type="direct",tag="dns-in",listen="0.0.0.0",listen_port=15453},{type="redirect",tag="tcp-in",listen="0.0.0.0",listen_port=15454},{type="tproxy",network="udp",tag="udp-in",listen="0.0.0.0",listen_port=15455}},
+ inbounds={{type="direct",tag="local-dns",listen="127.0.0.1",listen_port=15452},{type="direct",tag="dns-in",listen="::",listen_port=15453},{type="redirect",tag="tcp-in",listen="0.0.0.0",listen_port=15454},{type="tproxy",network="udp",tag="udp-in",listen="0.0.0.0",listen_port=15455}},
  outbounds=out,route=route}
 -- Direct issues only real answers. Test instances never open the live cache.
 local fake=false

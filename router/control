@@ -52,6 +52,7 @@ if [ "$1" = render ];then
   read -r m n <choice
   generate active.json "$m" "$n" || exit 7
  fi
+ rm -f "$T/region-status"
  if [ "$m" = global ];then
   sh "$B/region" render "$T/stage.json"
  fi
@@ -64,7 +65,7 @@ if [ "$1" = render ];then
  exit 0
 fi
 # Only an explicit, confirmed management action may opt out of protection.
-if [ "$1" = stop_direct ];then
+if [ "$1" = stop_direct ] || [ "$1" = release ];then
  exec 7>/var/lock/carbon-core.lock
  flock -n 7 || exit 4
  [ ! -e "$B/.sing-box.rollback" ] || exit 4
@@ -76,8 +77,27 @@ mkdir -p profiles
 current=$(cat profile-id 2>/dev/null || echo default)
 case "$current" in default|p-????????????) ;; *) exit 4;;esac
 if [ ! -e pending ];then rm -f profile-next;fi
+release_direct(){
+ if pidof sing-box >/dev/null || api version >/dev/null;then exit 6;fi
+ "$B/net" detach
+ # A failed or partial detach must not open the uplink.
+ for tab in nat mangle;do
+  rules=$(iptables -w 3 -t "$tab" -S)
+  if printf '%s\n' "$rules"|grep -qE '(^| )CB_';then exit 6;fi
+ done
+ rules=$(ip6tables -w 3 -t nat -S)
+ if printf '%s\n' "$rules"|grep -qE '(^| )CB_DNS6( |$)';then exit 6;fi
+ routes=$(ip rule)
+ if printf '%s\n' "$routes"|grep -q '^1056:.*0xcb56.*1056';then exit 6;fi
+ routes=$(ip -4 route show table all)
+ if printf '%s\n' "$routes"|grep -Eq '^local (default|0[.]0[.]0[.]0/0) dev lo table 1056( |$)';then exit 6;fi
+ "$B/net" release
+ rm -f protected "$T/region-status"
+ sync
+}
 fail(){
  trap - EXIT HUP INT TERM
+ rm -f "$T/region-status"
  "$B/net" seal || :
  "$S" stop >/dev/null 2>&1 || :
  rm -f "$T/armed"
@@ -232,31 +252,20 @@ case "$1" in
   "$S" enable || :
   exit 6
  fi
- rm -f enabled
- "$B/net" detach
- # A failed or partial detach must not open the uplink.
- for tab in nat mangle;do
-  rules=$(iptables -w 3 -t "$tab" -S)
-  if printf '%s\n' "$rules"|grep -qE '(^| )CB_';then exit 6;fi
- done
- routes=$(ip rule)
- if printf '%s\n' "$routes"|grep -q '^1056:.*0xcb56.*1056';then exit 6;fi
- "$B/net" release
- rm -f protected
- sync
+ rm -f enabled "$T/region-status"
+ release_direct
  ;;
  stop)
  touch protected
  "$B/net" seal
- rm -f enabled
+ rm -f enabled "$T/region-status"
  "$S" disable || :
  "$S" stop >/dev/null 2>&1
  "$B/net" detach
  ;;
  release)
  [ ! -f enabled ] && [ ! -e pending ] || exit 6
- "$B/net" release
- rm -f protected
+ release_direct
  ;;
  *) exit 2;;
 esac
