@@ -2,18 +2,24 @@
 
 在原厂 GL 管理面板上安装 Carbon 界面、个性化和 sing-box。安装器在路由器本机运行。无需电脑端安装包、GitHub 账号或预装其他脚本。
 
-## 一条命令安装 v1.0.11
+## 一条命令安装 v1.0.12
 
 仅供 **GL-MT3600BE 原厂 4.9.2 CN** 新机，内核 5.4.281，aarch64_cortex-a53。先完成原厂初始化并设置管理员密码。以有线 WAN（eth0）联网，保留默认 LAN 192.168.8.1/24 和 br-lan。从 LAN 口或受信任的本地 Wi-Fi 通过 SSH 以 root 登录路由器，粘贴整行。
 
 ```sh
-f=$(mktemp /tmp/glrouter.XXXXXX) && curl -qfL --proto '=https' --proto-redir '=https' https://github.com/racall/glrouter/releases/download/v1.0.11/install.sh -o "$f" && echo "53f04484407b579c81074d6321feaef82e056dd232f3f874ee67dbfa8c6ba133  $f" | sha256sum -c - && sh "$f"
+f=$(mktemp /tmp/glrouter.XXXXXX) && curl -qfL --proto '=https' --proto-redir '=https' https://github.com/racall/glrouter/releases/download/v1.0.12/install.sh -o "$f" && echo "e0b2ec90e2c938e96490cd03185f652f1f607b8970d9d157795e77e275b8c453  $f" | sha256sum -c - && sh "$f"
 ```
 
 - 需要能通过 IPv4 和 HTTPS 访问 GitHub、Release 资源、raw.githubusercontent.com 及 codeload.github.com。校准时间，预留约 160 MiB 可写空间、110 MiB 可用内存及 65 MiB 临时空间。
 - 必须通过只读固件文件指纹、组件、端口及原厂入口检查。已有 GLInjector、GLRouter、iStore、OpenClash 等冲突项时会停止。不要在现有定制设备上执行或绕过检查。
 - 默认自动安装。想先检查，可在命令末尾加空格和 `menu`，选择预检、仅下载验证、安装或检查已安装服务。也可直接追加 `check`、`verify`、`install` 或 `status`。其中 `verify` 仅在临时目录准备和校验资源，不代表新机安装条件全部通过。
 - 首段脚本及定制包按 SHA-256 固定版本。脚本在路由器上校验上游包和规则，在写入前完成下载。请保持供电，等待「安装成功」。不刷机，无需整机重启。
+
+## v1.0.12 家庭路由器管理面板
+
+- 仅当主配置与 GL 4.9.2 CN 已核验的管理面板模板相符时，nginx 采用 1 个主进程、1 个工作进程，每个工作进程最多 512 个连接。该数值包括管理请求及其后端连接，不限制终端数量或 sing-box 的转发连接数。非匹配模板保留原设置。
+- 新配置启动的工作进程在后续平滑重载时最多等待 300 秒再尝试关闭剩余连接，旧版进程沿用各自的原设置。正常使用时不会因此定时断开。若重载时有尚未完成的长请求，超过时限可能需要重新连接。上传固件等操作期间请勿重载 nginx。
+- 首次安装备份原配置，先检查候选语法再原子替换。回退只还原与本次安装结果相同的主配置，保留安装后另行修改的文件。保持原有管理端口、TLS、登录保护、上传限制和 Dashboard 转发。
 
 ## v1.0.11 线路检测和无线 DNS 修复
 

@@ -10,7 +10,7 @@ for file in router/*;do
  test -f "$file" && test ! -L "$file" || exit 1
  cp "$file" "$stage/app/"
 done
-cp setup/lease-policy setup/appearance.json setup/extras setup/customize.lua setup/prepare setup/apply setup/rollback setup/template.json rules.sha256 dashboard.sha256 "$stage/"
+cp setup/nginx-policy setup/lease-policy setup/appearance.json setup/extras setup/customize.lua setup/prepare setup/apply setup/rollback setup/template.json rules.sha256 dashboard.sha256 "$stage/"
 cp build/carbon.js build/carbon-yaml.js build/cb-monaco.js build/cb-monaco.css build/cb-codicon.ttf build/cb-editor-worker.js build/cb-json-worker.js build/cb-monaco-LICENSE.txt build/carbon-LICENSE.txt "$stage/ui/"
 cp web/vendor/YAML-LICENSE "$stage/ui/cb-yaml-LICENSE.txt"
 cp web/vendor/Lucide-LICENSE "$stage/ui/cb-lucide-LICENSE.txt"

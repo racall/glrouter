@@ -19,6 +19,7 @@ gzip -t "$vf"
 cp app/personal.lua extra/usr/lib/oui-httpd/rpc/glinjector
 while read -r file;do test -s "extra/$file";test ! -L "extra/$file";done <extras
 sh -n lease-policy
+sh -n nginx-policy
 for file in app/*.lua;do lua -e "assert(loadfile('$file'))";done
 for file in app/*;do case "$file" in *.lua|*.conf|*.nft) continue;;esac;sh -n "$file";done
 id=$(sha256sum rules.sha256|cut -d' ' -f1)

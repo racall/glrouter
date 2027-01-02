@@ -89,6 +89,7 @@ while read -r name;do /etc/init.d/"$name" enable;done <enabled
 while read -r file;do rm -f "$file";done <created
 if [ -d /etc/carbon ];then mv /etc/carbon "$R/profiles-removed";fi
 if [ -d /usr/lib/carbon ];then mv /usr/lib/carbon "$R/app-removed";fi
+sh ./nginx-policy restore "$R"
 nginx -t
 nginx -s reload
 if [ -e dpi-was-active ];then /etc/init.d/gl_dpi start >/dev/null 2>&1 || :;fi

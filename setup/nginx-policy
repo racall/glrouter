@@ -1,0 +1,56 @@
+#!/bin/sh
+# Only the GL 4.9.2 CN management configuration. Never replace other settings.
+set -eu
+umask 077
+C=/etc/nginx/nginx.conf
+R=$2
+test -f "$C" && test ! -L "$C" || exit 1
+fingerprint(){
+ sed -E 's/^worker_processes +(auto|1|2|4);$/worker_processes  auto;/' "$1" |sha256sum|cut -d' ' -f1
+}
+known(){
+ test "$(fingerprint "$1")" = 4f17c842a4d181f68b761c0aec453dd564a554f3603a5e245ea10a05a2786a1d
+}
+render(){
+ sed -e '/^worker_processes /c\
+worker_processes 1;\
+worker_shutdown_timeout 300s;' -e 's/^    worker_connections  1024;/    worker_connections  512;/' "$1"
+}
+verify(){
+ (cd "$R";sha256sum -c nginx.sha256 >/dev/null)
+ known "$R/nginx.before"
+ render "$R/nginx.before" |cmp -s - "$R/nginx.after"
+}
+swap(){
+ if cmp -s "$C" "$R/nginx.$1";then return 0;fi
+ cmp -s "$C" "$R/nginx.$2" || { echo 'nginx 配置已被其他程序修改，保留现有文件。' >&2;return 1; }
+ tmp=$(mktemp /etc/nginx/.glr.XXXXXX)
+ trap 'rm -f "$tmp"' EXIT
+ cp -p "$R/nginx.$1" "$tmp"
+ cmp -s "$R/nginx.$1" "$tmp"
+ nginx -t -c "$tmp"
+ cmp -s "$C" "$R/nginx.$2"
+ mv -f "$tmp" "$C"
+ trap - EXIT
+}
+case "$1" in
+ save)
+  test ! -e "$R/nginx.before"
+  known "$C" || { echo '跳过非原厂 nginx 配置。';exit 0; }
+  cp -p "$C" "$R/nginx.before"
+  cp -p "$C" "$R/nginx.after"
+  render "$R/nginx.before" >"$R/nginx.after"
+  (cd "$R";sha256sum nginx.before nginx.after >nginx.sha256)
+  verify;;
+ apply|restore|check)
+  if [ ! -e "$R/nginx.before" ] && [ ! -e "$R/nginx.sha256" ] && [ ! -e "$R/nginx.after" ];then exit 0;fi
+  verify
+  case "$1" in
+   apply) swap after before;;
+   check) cmp -s "$C" "$R/nginx.after";;
+   restore)
+    if cmp -s "$C" "$R/nginx.after" || cmp -s "$C" "$R/nginx.before";then swap before after
+    else echo '已保留后续自定义的 nginx 配置。' >&2;fi;;
+  esac;;
+ *) exit 2;;
+esac

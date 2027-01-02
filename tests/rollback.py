@@ -19,6 +19,7 @@ def simulate(mode):
         for f in ['usr/lib','usr/share/oui/menu.d','var/lock','etc/init.d','tmp','proc/net','var/etc','plan/app']:
             (r/f).mkdir(parents=True,exist_ok=True)
         for f in ['sb.ipk','ui/carbon.js','home.html']:put('plan/'+f,'test')
+        put('etc/nginx/nginx.conf','custom')
         put('plan/extras')
         put('tmp/dhcp.leases')
         put('var/etc/dnsmasq.conf.test','dhcp-range=sample\ndhcp-leasefile=/tmp/dhcp.leases\n')
@@ -29,7 +30,7 @@ def simulate(mode):
             text=text.replace('"/rom$H"','"/rom/etc/hotplug.d/iface/98-gl-dpi"')
             text=re.sub(r'(?<![\w$])/(?:etc|usr|var|tmp|proc|rom|www|sys)(?=[/$])',lambda m:w+m[0],text)
             return text
-        for f in ['apply','rollback','lease-policy']:
+        for f in ['apply','rollback','lease-policy','nginx-policy']:
             put('plan/'+f,redirect((src/f).read_text()))
         put('var/etc/dnsmasq.conf.test',redirect('dhcp-range=sample\ndhcp-leasefile=/tmp/dhcp.leases\n'))
         for tool in ['flock','ps','nginx','sleep','sync','logger']:script(tool,'exit 0')
