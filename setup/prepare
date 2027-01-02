@@ -18,6 +18,7 @@ gzip -c patched.js >"$vf"
 gzip -t "$vf"
 cp app/personal.lua extra/usr/lib/oui-httpd/rpc/glinjector
 while read -r file;do test -s "extra/$file";test ! -L "extra/$file";done <extras
+sh -n lease-policy
 for file in app/*.lua;do lua -e "assert(loadfile('$file'))";done
 for file in app/*;do case "$file" in *.lua|*.conf|*.nft) continue;;esac;sh -n "$file";done
 id=$(sha256sum rules.sha256|cut -d' ' -f1)
@@ -31,7 +32,7 @@ while read -r hash name;do
 done <rules.sha256
 CARBON_RULES="$PWD/seed/rules" sh app/rule-store resolve >/dev/null
 lua app/generate.lua template.json profile |jq -e '.outbounds=[]' >seed/config.json
-jq -e '(.outbounds|length)==0 and (.route.rule_set|length)==4 and ([.route.rules[]|select(.outbound=="Proxy" and .udp_timeout=="90s")]|length)==6 and .dns.final=="remote" and ([.dns.servers[]|select(.type=="fakeip")]|length)==1 and ([.dns.rules[]|select(.server=="fakeip" and .inbound==["dns-in"] and .query_type==["A"] and (has("domain_suffix")|not))|.clash_mode]==["Global","Rule"])' seed/config.json >/dev/null
+jq -e '(.outbounds|length)==0 and (.route.rule_set|length)==4 and ([.route.rules[]|select(.outbound=="Proxy" and .udp_timeout=="90s")]|length)==6 and .dns.final=="remote" and .route.rules[0].action=="resolve" and .route.rules[0].server=="remote" and .dns.rules[0].remove_client_subnet and ([.dns.servers[]|select(.detour=="Proxy")]|length)==3 and ([.dns.servers[]|select(.type=="fakeip")]|length)==1 and ([.dns.rules[]|select(.server=="fakeip" and .inbound==["dns-in"] and .query_type==["A"] and (has("domain_suffix")|not))|.clash_mode]==["Global","Rule"])' seed/config.json >/dev/null
 cp seed/config.json seed/active.json
 ln -s config.json seed/saved.json
 printf 'global \n' >seed/choice

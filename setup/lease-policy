@@ -1,0 +1,106 @@
+#!/bin/sh
+# Single dnsmasq with /24 IPv4 pools on stock GL-MT3600BE. Preserve leases,
+# reservations and later unrelated edits. No address sweep or service install.
+set -eu
+umask 077
+key='dhcp.@dnsmasq[0].noping'
+R=$2
+get(){ uci -q get "$key" || echo unset; }
+server(){
+ set -- /var/etc/dnsmasq.conf.*
+ test "$#" = 1 && test -s "$1" || return 1
+ grep -q '^dhcp-range=' "$1" && grep -q '^dhcp-leasefile=/tmp/dhcp.leases$' "$1" &&
+ pidof dnsmasq >/dev/null && netstat -lnu|grep -q ':67 '
+}
+check(){
+ server && case "$1" in
+  1|true|yes|on) grep -qx no-ping /var/etc/dnsmasq.conf.*;;
+  *) ! grep -qx no-ping /var/etc/dnsmasq.conf.*;;
+ esac
+}
+pre(){
+ test -z "$(uci changes dhcp)"
+ test "$(uci -q get 'dhcp.@dnsmasq[0]')" = dnsmasq
+ if uci -q get 'dhcp.@dnsmasq[1]' >/dev/null;then exit 1;fi
+ test "$(uci -q get passthrough.passthrough.enable || echo 0)" != 1
+ grep -q 'noping.*--no-ping' /etc/init.d/dnsmasq
+ server
+ test -f /tmp/dhcp.leases
+ lua - <<'LUA'
+local c=require("uci").cursor()
+local known={}
+local function bind(ip,mac)
+ if not ip or not mac then return end
+ known[ip]=known[ip] or {}
+ known[ip][mac:lower()]=true
+end
+c:foreach("dhcp","host",function(h)
+ local list=type(h.mac)=="table" and h.mac or {h.mac}
+ for _,v in ipairs(list) do for mac in v:gmatch("%S+") do bind(h.ip,mac) end end
+end)
+for l in io.lines("/tmp/dhcp.leases") do
+ local exp,mac,ip=l:match("^(%d+)%s+(%S+)%s+(%S+)")
+ if exp and (exp=="0" or tonumber(exp)>os.time()) then bind(ip,mac) end
+end
+local nets={}
+c:foreach("dhcp","dhcp",function(h)
+ if h.ignore=="1" or not h.start or h.dhcpv4=="disabled" then return end
+ local n=h.interface
+ local addr=c:get("network",n,"ipaddr") or ""
+ local prefix=addr:match("^(%d+%.%d+%.%d+%.)%d+$")
+ local start,count=tonumber(h.start),tonumber(h.limit)
+ assert(prefix and c:get("network",n,"netmask")=="255.255.255.0" and start and count and start+count<=255,"unsupported pool")
+ nets[prefix]={start,start+count}
+end)
+assert(next(nets),"empty pools")
+local seen,unknown=0,0
+for line in io.lines("/proc/net/arp") do
+ local ip,flags,mac=line:match("^(%d+%.%d+%.%d+%.%d+)%s+%S+%s+(%S+)%s+(%S+)")
+ if ip and flags~="0x0" then
+  local prefix,num=ip:match("^(.*%.)(%d+)$")
+  local range=nets[prefix]
+  if range and tonumber(num)>=range[1] and tonumber(num)<range[2] then
+   seen=seen+1
+   if not (known[ip] and known[ip][mac:lower()]) then unknown=unknown+1 end
+  end
+ end
+end
+print("DHCP pool neighbors",seen,"unregistered",unknown)
+assert(unknown==0,"Reserve unregistered static addresses before enabling fast DHCP")
+LUA
+}
+reload(){
+ /etc/init.d/dnsmasq reload
+ for t in 1 2 3 4 5;do sleep 1;if check "$1";then return 0;fi;done
+ return 1
+}
+case "$1" in
+ pre) pre;;
+ save)
+  pre;test ! -e "$R/dhcp.before"
+  cp -p /etc/config/dhcp "$R/dhcp.before"
+  get >"$R/noping.before"
+  (cd "$R";sha256sum dhcp.before noping.before >dhcp.sha256);;
+ apply)
+  pre
+  cmp -s /etc/config/dhcp "$R/dhcp.before"
+  (cd "$R";sha256sum -c dhcp.sha256 >/dev/null)
+  touch "$R/dhcp.started"
+  uci set "$key=1";uci commit dhcp
+  sha256sum /etc/config/dhcp >"$R/dhcp.after"
+  reload 1;;
+ check) test "$(get)" = 1;check 1;;
+ restore)
+  [ -e "$R/dhcp.started" ] || exit 0
+  (cd "$R";sha256sum -c dhcp.sha256 >/dev/null)
+  old=$(cat "$R/noping.before")
+  if [ -s "$R/dhcp.after" ] && sha256sum -c "$R/dhcp.after" >/dev/null 2>&1;then
+   cp -p "$R/dhcp.before" /etc/config/dhcp.glr-restore;mv /etc/config/dhcp.glr-restore /etc/config/dhcp
+  elif [ "$(get)" = 1 ];then
+   if [ "$old" = unset ];then uci delete "$key";else uci set "$key=$old";fi
+   uci commit dhcp
+  fi
+  reload "$(get)"
+  rm -f "$R/dhcp.started";;
+ *) exit 2;;
+esac

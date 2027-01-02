@@ -1,11 +1,11 @@
 #!/bin/sh
-# GLRouter v1.0.8 — GL-MT3600BE 4.9.2 / CN only
+# GLRouter v1.0.9 — GL-MT3600BE 4.9.2 / CN only
 set -eu
 umask 077
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 fail(){ echo "停止安装。$*" >&2;exit 1; }
 test "$(id -u)" = 0 || fail "需要在路由器的 root SSH 终端执行。"
-echo 'GLRouter 1.0.8  ·  GL-MT3600BE  ·  4.9.2 CN'
+echo 'GLRouter 1.0.9  ·  GL-MT3600BE  ·  4.9.2 CN'
 echo '检查机型、固件和依赖…'
 test "$(cat /tmp/sysinfo/board_name)" = glinet,gl-mt3600be || fail "型号不匹配。"
 test "$(uname -m)" = aarch64 && test "$(uname -r)" = 5.4.281 && test "$(cat /etc/glversion)" = 4.9.2 || fail "仅支持已核验的 4.9.2 固件及内核。"
@@ -16,7 +16,7 @@ c2a66adcc50da2dfab0a422c02211b38ef7e80f3acc212a3c5cdebeb3e8a5897  /rom/www/gl_ho
 015ee7e08c2ef17a6d596f8bf1f9da2602682f8adbdd7fded849908876bc3868  /rom/etc/hotplug.d/iface/98-gl-dpi
 ac94f3046a316feaafbb184e5cd60b8e6ac932c08dbbb906dac4cb17fef7422c  /rom/usr/lib/opkg/info/kmod-ipt-tproxy.control
 PIN
-for tool in uci jq lua ip nft iptables iptables-save iptables-restore curl openssl busybox gzip md5sum sha256sum hexdump flock timeout nginx cmp fw3 netstat;do
+for tool in uci jq lua ip nft iptables iptables-save iptables-restore curl openssl busybox gzip md5sum sha256sum hexdump flock timeout nginx cmp fw3 netstat dig dnsmasq start-stop-daemon logger pidof;do
  command -v "$tool" >/dev/null || fail "缺少 $tool"
 done
 lua -e 'require "socket";require "cjson";require "uci"'
@@ -40,6 +40,7 @@ case "${1:-install}" in
    test "$(uci -q get 'netifyd.@netifyd[0].enabled')" = 0 || fail '检测到 DPI 采集已开启。'
   fi
   if pidof netifyd >/dev/null;then fail '检测到 netifyd 正在运行。';fi
+  sh /etc/glrouter-restore/lease-policy check /etc/glrouter-restore
   /usr/lib/carbon/rule-store resolve >/dev/null
   echo '管理入口、启动项和本地规则检查通过。'
   if [ -e /etc/carbon/pending ];then fail '代理切换未完成，请在核心管理中检查。'
@@ -71,7 +72,7 @@ if [ "${1:-install}" != verify ];then
  done
  if uci -q get firewall.carbon >/dev/null || pidof sing-box clash mihomo xray >/dev/null || nft list table inet carbon >/dev/null 2>&1 || iptables-save|grep -q 'CB_';then fail "已有代理或策略冲突。";fi
  if ip rule show | grep -Eq '^1056:|fwmark 0xcb5[678]' || ip route show table 1056 2>/dev/null | grep -q .;then fail "已有路由策略占用代理所需的标记或路由表。";fi
- if netstat -ln |grep -Eq ':(1545[2-7]|1909[01]) ';then fail "监听端口已占用。";fi
+ if netstat -ln |grep -Eq ':(1545[2-7]|15460|1909[01]) ';then fail "监听端口已占用。";fi
  [ "$(df -k /overlay|awk 'END{print $4}')" -gt 160000 ] || fail "持久存储空间不足。"
  nginx -t
  echo '新机预检通过'
@@ -82,8 +83,8 @@ W=$(mktemp -d /tmp/glrouter.XXXXXX)
 trap 'cd /;case "$W" in /tmp/glrouter.??????) rm -rf "$W";;esac' EXIT
 trap 'exit 1' INT TERM HUP
 cd "$W"
-echo '下载 GLRouter v1.0.8，校验插件、代理规则、面板和核心…'
-(ulimit -f 8192;curl -q -4 -fSL --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 150 --max-filesize 4194304 --retry 2 --progress-bar https://github.com/racall/glrouter/releases/download/v1.0.8/carbon.tar.gz -o bundle)
+echo '下载 GLRouter v1.0.9，校验插件、代理规则、面板和核心…'
+(ulimit -f 8192;curl -q -4 -fSL --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 150 --max-filesize 4194304 --retry 2 --progress-bar https://github.com/racall/glrouter/releases/download/v1.0.9/carbon.tar.gz -o bundle)
 echo '@BUNDLE@  bundle' |sha256sum -c - || fail "定制包摘要不符。"
 busybox tar -xzf bundle
 sh prepare

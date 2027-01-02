@@ -2,18 +2,27 @@
 
 在原厂 GL 管理面板上安装 Carbon 界面、个性化和 sing-box。安装器在路由器本机运行。无需电脑端安装包、GitHub 账号或预装其他脚本。
 
-## 一条命令安装 v1.0.8
+## 一条命令安装 v1.0.9
 
 仅供 **GL-MT3600BE 原厂 4.9.2 CN** 新机，内核 5.4.281，aarch64_cortex-a53。先完成原厂初始化并设置管理员密码。以有线 WAN（eth0）联网，保留默认 LAN 192.168.8.1/24 和 br-lan。从 LAN 口或受信任的本地 Wi-Fi 通过 SSH 以 root 登录路由器，粘贴整行。
 
 ```sh
-f=$(mktemp /tmp/glrouter.XXXXXX) && curl -qfL --proto '=https' --proto-redir '=https' https://github.com/racall/glrouter/releases/download/v1.0.8/install.sh -o "$f" && echo "fb3af1832e4b5e5a29c64d595b665a575f1c78b95f499106250f725f3a19b5ec  $f" | sha256sum -c - && sh "$f"
+f=$(mktemp /tmp/glrouter.XXXXXX) && curl -qfL --proto '=https' --proto-redir '=https' https://github.com/racall/glrouter/releases/download/v1.0.9/install.sh -o "$f" && echo "e2e7fb02a3632fa07aae7cda2cd6a421c1b6936d086d0d545165bfec2b57749d  $f" | sha256sum -c - && sh "$f"
 ```
 
 - 需要能通过 IPv4 和 HTTPS 访问 GitHub、Release 资源、raw.githubusercontent.com 及 codeload.github.com。校准时间，预留约 160 MiB 可写空间、110 MiB 可用内存及 65 MiB 临时空间。
 - 必须通过只读固件文件指纹、组件、端口及原厂入口检查。已有 GLInjector、GLRouter、iStore、OpenClash 等冲突项时会停止。不要在现有定制设备上执行或绕过检查。
 - 默认自动安装。想先检查，可在命令末尾加空格和 `menu`，选择预检、仅下载验证、安装或检查已安装服务。也可直接追加 `check`、`verify`、`install` 或 `status`。其中 `verify` 仅在临时目录准备和校验资源，不代表新机安装条件全部通过。
 - 首段脚本及定制包按 SHA-256 固定版本。脚本在路由器上校验上游包和规则，在写入前完成下载。请保持供电，等待「安装成功」。不刷机，无需整机重启。
+
+## v1.0.9 解析地区与 DHCP
+
+- 全局模式保留客户端 FakeIP 和本机真实解析。连接虚拟地址时，先通过当前节点向加密解析器查询，再把目标 IPv4 交给节点，保留原 TLS 域名。空地址、非公网地址或混合应答会被拒绝。客户端提交的 EDNS Client Subnet 会被移除。全局真实解析缓存上限为 2048 项，过期后最多额外复用 30 秒并后台刷新。切换节点会重建核心，长期保留的 FakeIP 对应关系不清空。首次访问未缓存域名可能多一次 DNS 往返。
+- 每次启动全局核心后，后台经当前节点向 Cloudflare 查询出口国家，并用随机 TXT 查询在 [dnscheck.tools](https://dnscheck.tools/help) 核对递归解析器国家。探测不提交用户访问记录、节点名称、订阅或密钥。探测服务可以看到节点出口或解析器地址。127.0.0.1 的 15460 端口仅用于固定 HTTPS 探测，不在 LAN 或 WAN 监听。
+- 默认 Cloudflare。连续两次确认异地后，才尝试经相同节点核对其他候选（Cloudflare、Google、Quad9）。候选连续两次匹配且出口仍一致时，可能短暂重载核心。自动调整间隔至少 10 分钟。匹配结果按节点在内存中使用。检测超时、结果不一致或无匹配时，继续用经当前节点的加密 DNS 并记录状态，不回落到运营商。可用 `cat /tmp/carbon/region-status` 查看最近一次结果，或在全局模式运行 `sh /usr/lib/carbon/region check` 即时复查。
+- 这是激活时的国家级检查。公网递归服务的线路、出口和地理数据库会变化，无法保证每次检测都在同一国家或城市。第三方应用内置解析、独立 VPN 和蜂窝路径不由路由器 DNS 控制。规则模式保留原分流与国内解析，直连模式保持真实解析。
+- 本版本为原厂单 dnsmasq 实例的所有 IPv4 动态地址池启用 `noping`，消除新地址分配前数秒的 ICMP 等待。保留动态租约、DHCP 保留地址和原租期。安装前检查当前邻居表与租约、静态绑定，发现池内未登记设备会停止。离线设备和未出现在邻居表的手工静态地址仍可能冲突。请将手工静态地址放到池外，或先登记 DHCP 保留。安装会重载一次 dnsmasq。回退会还原这项设置。
+
 
 ## 首次使用
 

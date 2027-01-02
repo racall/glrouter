@@ -52,7 +52,15 @@ if [ "$1" = render ];then
   read -r m n <choice
   generate active.json "$m" "$n" || exit 7
  fi
+ if [ "$m" = global ];then
+  sh "$B/region" render "$T/stage.json"
+ fi
  mv "$T/stage.json" "$T/runtime.json"
+ if [ "$m" = global ];then
+  # Boot, specific node changes and restarts all pass through render.
+  key=$(sha256sum "$T/runtime.json"|cut -d' ' -f1)
+  start-stop-daemon -S -b -p "$T/region-$$.pid" -x /bin/sh -- "$B/region" probe "$key" 7>&- 8>&- 9>&- || :
+ fi
  exit 0
 fi
 # Only an explicit, confirmed management action may opt out of protection.
@@ -117,7 +125,7 @@ case "$1" in
  fi
  rm -f "$T/profile.new"
  ;;
- start|reload|restart|select|dashboard|retry|use_profile)
+ start|reload|restart|select|dashboard|retry|use_profile|resolver)
  ! pidof clash >/dev/null || exit 8
  f=active.json
  if [ -e pending ];then
@@ -139,6 +147,10 @@ case "$1" in
     done
     printf '%s\n' "$2" >profile-next.new
     mv profile-next.new profile-next;;
+   resolver)
+    [ "$m" = global ] && [ -e enabled ] && [ ! -e pending ] || exit 6
+    [ "$(sha256sum "$T/runtime.json"|cut -d' ' -f1)" = "$2" ] || exit 6
+    sh "$B/region" choose "$2" "$3" || exit 6;;
    retry) exit 6;;
    select|dashboard)
     [ -e enabled ] || exit 6

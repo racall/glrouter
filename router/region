@@ -1,0 +1,90 @@
+#!/bin/sh
+# One asynchronous check per Global activation. No user queries, raw IPs,
+# credentials or country database are stored. Never bypass the active node.
+set -eu
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+D=/etc/carbon; T=/tmp/carbon; B=/usr/lib/carbon
+live=$T/runtime.json
+hash(){ sha256sum "$1"|cut -d' ' -f1; }
+identity(){
+ jq -cS '.outbounds[0].default as $s | .outbounds[]|select(.tag==$s)' "$1" |sha256sum |cut -d' ' -f1
+}
+current(){
+ test -e "$D/enabled" && test -e "$D/protected" && test ! -e "$D/pending" &&
+ test "$(hash "$live")" = "$key" && test "$(cut -d' ' -f1 "$D/choice")" = global &&
+ cmp -s "$T/active.nft" "$T/live.nft" && "$B/net" verify
+}
+# No external curl destination: a fixed loopback inbound points to 1.1.1.1
+# through Proxy. If the service stops the connection can only fail.
+country(){
+ curl -qfsS -4 --proxy '' --max-time 5 --max-filesize 4096 --connect-to one.one.one.one:443:127.0.0.1:15460 https://one.one.one.one/cdn-cgi/trace 2>/dev/null |
+ sed -n 's/^loc=\([A-Z][A-Z]\)$/\1/p' |head -1
+}
+sample(){
+ case "$1" in remote) zone=test;; google) zone=test-alg14;; quad9) zone=test-alg15;; *) return 1;; esac
+ id=$(hexdump -n4 -e '4/1 "%02x"' /dev/urandom)
+ dig +time=4 +tries=1 +short @127.0.0.1 -p 15452 "$id-compress.$zone.dnscheck.tools" TXT 2>/dev/null |
+ sed -n 's/^"FROM: .*, \([A-Z][A-Z]\)"$/\1/p' |head -1
+}
+status(){
+ current || return 0
+ printf '%s %s %s %s\n' "$1" "$provider" "$exitcc" "$observed" >"$T/region-status.$$"
+ mv "$T/region-status.$$" "$T/region-status"
+ if [ "$1" != match ];then logger -t carbon "Proxy DNS region: $1";fi
+}
+case "$1" in
+ render)
+  f=$2
+  rm -f "$T/region-status"
+  test -s "$T/region-choice" || exit 0
+  read -r who provider <"$T/region-choice" || exit 0
+  if [ "$who" != "$(identity "$f")" ];then rm -f "$T/region-choice";exit 0;fi
+  case "$provider" in google|quad9) ;; *) exit 0;;esac
+  jq -ec --arg p "$provider" '.dns.final=$p | .route.default_domain_resolver=$p |
+   (.route.rules[] | select(.action=="resolve" and .server=="remote").server)=$p' "$f" >"$f.dns"
+  if "$B/sing-box" check -c "$f.dns" >/dev/null 2>&1;then mv "$f.dns" "$f";else rm -f "$f.dns" "$T/region-choice";fi;;
+ choose)
+  key=$2; current
+  case "$3" in remote|google|quad9) ;; *) exit 1;; esac
+  printf '%s %s\n' "$(identity "$live")" "$3" >"$T/region-choice.new"
+  mv "$T/region-choice.new" "$T/region-choice"
+  cut -d. -f1 /proc/uptime >"$T/region-changed";;
+ probe|check)
+  if [ "$1" = probe ];then
+   key=$2
+   sleep 5
+  else
+   key=$(hash "$live")
+  fi
+  current || exit 1
+  provider=$(jq -er '.dns.final' "$live")
+  exitcc=$(country);observed=$(sample "$provider")
+  if [ "$1" = probe ] && { [ -z "$exitcc" ] || [ -z "$observed" ]; };then
+   sleep 12;current || exit 1
+   exitcc=$(country);observed=$(sample "$provider")
+  fi
+  if [ -z "$exitcc" ] || [ -z "$observed" ];then status unknown;exit 2;fi
+  if [ "$1" = check ];then
+   current
+   echo "exit=$exitcc resolver=$provider region=$observed"
+   test "$observed" = "$exitcc";exit
+  fi
+  if [ "$observed" = "$exitcc" ];then status match;exit;fi
+  # Never restart due to a timeout or a single GeoIP outlier. Limit changes
+  # across all nodes even if the region service starts oscillating.
+  current || exit 1
+  if [ "$(sample "$provider")" != "$observed" ];then status inconsistent;exit;fi
+  last=$(cat "$T/region-changed" 2>/dev/null || echo 0)
+  now=$(cut -d. -f1 /proc/uptime)
+  if [ "$last" -gt 0 ] && [ $((now-last)) -lt 600 ];then status cooldown;exit;fi
+  for other in remote google quad9;do
+   [ "$other" != "$provider" ] || continue
+   current || exit 1
+   [ "$(sample "$other")" = "$exitcc" ] && [ "$(sample "$other")" = "$exitcc" ] || continue
+   current && [ "$(country)" = "$exitcc" ] || exit 1
+   exec "$B/control" resolver "$key" "$other"
+  done
+  status mismatch;;
+ *) exit 2;;
+esac

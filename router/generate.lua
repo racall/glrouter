@@ -89,6 +89,23 @@ local function addMedia(r)
  end
 end
 addMedia(route)
+
+-- Preserve the FakeIP mapping, but resolve the restored domain before ANY
+-- terminating Global route. No remote-end DNS retry on NODATA or private IPs.
+local restricted={"0.0.0.0/8","10.0.0.0/8","100.64.0.0/10","127.0.0.0/8","169.254.0.0/16","172.16.0.0/12","192.0.0.0/24","192.0.2.0/24","192.88.99.0/24","192.168.0.0/16","198.18.0.0/15","198.51.100.0/24","203.0.113.0/24","224.0.0.0/3","::/0"}
+table.insert(route.rules,1,{clash_mode="Global",action="resolve",server="remote",strategy="ipv4_only",timeout="5s"})
+table.insert(route.rules,2,{clash_mode="Global",ip_cidr=restricted,action="reject"})
+table.insert(route.rules,3,{clash_mode="Global",ip_cidr={"0.0.0.0/0"},invert=true,action="reject"})
+-- Alternate resolvers receive only the router's synthetic TXT tests until
+-- both country samples agree. All real DNS remains inside the selected node.
+table.insert(resolvers.servers,{type="https",tag="google",server="8.8.8.8",server_port=443,path="/dns-query",tls={enabled=true,server_name="dns.google"},detour="Proxy"})
+table.insert(resolvers.servers,{type="https",tag="quad9",server="9.9.9.9",server_port=443,path="/dns-query",tls={enabled=true,server_name="dns.quad9.net"},detour="Proxy"})
+table.insert(resolvers.rules,1,{inbound={"dns-in","local-dns"},action="route-options",remove_client_subnet=true})
+for i,name in ipairs({"remote","google","quad9"}) do
+ table.insert(resolvers.rules,1+i,{inbound={"local-dns"},clash_mode="Global",query_type={"TXT"},domain_regex={"^[0-9a-f]{8}-compress[.]"..({"test","test-alg14","test-alg15"})[i].."[.]dnscheck[.]tools[.]?$"},server=name})
+end
+resolvers.cache_capacity=2048
+resolvers.optimistic={enabled=true,timeout="30s"}
 local profile=json.decode(read(arg[1]))
 keys(profile,"outbounds log rules route dns")
 if profile.route==nil and profile.dns==nil then profile.route=route;profile.dns=resolvers end
@@ -175,6 +192,12 @@ local secret=read(dir.."api.key"):match("%x+");assert(#secret>=48)
 local rules={{inbound=test and "dns-in" or {"dns-in","local-dns"},action="hijack-dns"},{action="sniff",timeout="400ms"},{protocol="dns",action="hijack-dns"}}
 local dns={servers=profile.dns.servers,rules={},final=profile.dns.final,strategy=profile.dns.strategy}
 dns.servers[2].routing_mark=0xcb58
+if mode=="global" then
+ dns.cache_capacity=profile.dns.cache_capacity
+ dns.optimistic=profile.dns.optimistic
+else
+ table.remove(dns.servers);table.remove(dns.servers)
+end
 local route={rules=rules,final=profile.route.final,default_domain_resolver=mode=="direct" and "domestic" or "remote"}
 local function compile(rule,list)
  if rule.clash_mode and rule.clash_mode~=defaultMode then return end
@@ -225,6 +248,11 @@ for i=#dns.servers,1,-1 do
  if dns.servers[i].type=="fakeip" then
   if mode=="direct" then table.remove(dns.servers,i) else fake=true end
  end
+end
+if mode=="global" and not test then
+ -- Only a local probe can reach this fixed HTTPS endpoint. It cannot fall
+ -- through to WAN if the user stops the proxy during a country check.
+ table.insert(c.inbounds,{type="direct",network="tcp",tag="exit-check",listen="127.0.0.1",listen_port=15460,override_address="1.1.1.1",override_port=443})
 end
 if fake and not test then
  -- Keep the existing mapping database across upgrades and Global/Rule switches.

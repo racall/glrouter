@@ -62,3 +62,24 @@ console.log('Profile DNS scope, Direct and isolated-cache checks OK')
  assert(out.includes('if mode~="Direct" then print(endpoint)'))
  console.log('ICE, DTLS, TURN routing and independent direct-path guards OK')
 }
+
+// v109
+
+{
+ const read109=f=>require('node:fs').readFileSync(f,'utf8')
+ const gen=read109('router/generate.lua'), monitor=read109('router/region')
+ assert(gen.includes('action="resolve",server="remote",strategy="ipv4_only"'))
+ assert(gen.includes('ip_cidr={"0.0.0.0/0"},invert=true'))
+ assert(gen.includes('action="route-options",remove_client_subnet=true'))
+ assert.equal(gen.match(/detour="Proxy"/g).length,4)
+ assert(monitor.includes('127.0.0.1:15460') && monitor.includes('127.0.0.1 -p 15452'))
+ assert(monitor.includes('now-last') && monitor.includes('identity "$f"'))
+ assert(read109('router/control').includes('sh "$B/region" render'))
+ console.log('Global DNS, region checks and node-scoped selection present')
+}
+
+cp.execFileSync('sh',['-n','setup/lease-policy'])
+assert(text('setup/lease-policy').includes('unknown==0'))
+assert(text('setup/apply').includes('sh lease-policy apply'))
+assert(text('setup/rollback').includes('lease-policy restore'))
+assert(text('tools/bundle.sh').includes('setup/lease-policy'))

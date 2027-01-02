@@ -25,10 +25,12 @@ if [ -f /etc/config/netifyd ];then
  if uci -q get 'netifyd.@netifyd[1]' >/dev/null;then echo '检测到多个 DPI 实例，停止安装。';exit 1;fi
 elif pidof netifyd >/dev/null;then exit 1
 fi
+sh lease-policy pre "$R"
 mkdir "$R"
 cp -p /etc/config/firewall /etc/config/upgrade /www/gl_home.html "$R/"
 cp -p "$H" "$R/dpi"
-cp created rollback "$R/"
+cp created rollback lease-policy "$R/"
+sh lease-policy save "$R"
 chmod 700 "$R/rollback"
 if [ -f "$C" ];then cp -p "$C" "$R/cloud-ui";fi
 : >"$R/enabled"
@@ -40,7 +42,7 @@ if [ -f /etc/config/netifyd ];then
  if pidof netifyd >/dev/null;then touch "$R/netify-was-active";fi
 fi
 if ps w|grep -q '[/]usr/bin/gl-dpi';then touch "$R/dpi-was-active";fi
-(cd "$R";sha256sum dpi firewall upgrade gl_home.html enabled created rollback >before.sha256;if [ -f netifyd ];then sha256sum netifyd >>before.sha256;fi;sha256sum -c before.sha256 >/dev/null)
+(cd "$R";sha256sum dpi firewall upgrade gl_home.html enabled created rollback lease-policy dhcp.before noping.before dhcp.sha256 >before.sha256;if [ -f netifyd ];then sha256sum netifyd >>before.sha256;fi;sha256sum -c before.sha256 >/dev/null)
 touch "$R/snapshot"
 sync
 trap 'trap - EXIT HUP INT TERM;echo "安装未完成，正在回退";sh "$R/rollback";exit 1' EXIT
@@ -99,6 +101,9 @@ put home.html /www/gl_home.html.glrouter-new 644
 mv /www/gl_home.html.glrouter-new /www/gl_home.html
 nginx -t
 nginx -s reload
+echo '优化全部 IPv4 动态地址池，保留已有租约和静态绑定'
+sh lease-policy apply "$R"
+sh lease-policy check "$R"
 echo '检查管理页面、服务状态和登录保护…'
 sleep 2
 grep -Fq "/js/carbon.js?v=$(cat version)" /www/gl_home.html

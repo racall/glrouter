@@ -36,6 +36,8 @@ else
  uci -q revert upgrade || :
  cp -p firewall /etc/config/firewall
 fi
+dhcp_error=0
+sh ./lease-policy restore "$R" || dhcp_error=1
 if [ -f netifyd ];then
  uci -q revert netifyd || :
  cp -p netifyd /etc/config/netifyd
@@ -64,6 +66,7 @@ nginx -t
 nginx -s reload
 if [ -e dpi-was-active ];then /etc/init.d/gl_dpi start >/dev/null 2>&1 || :;fi
 if [ -e netify-was-active ];then /etc/init.d/netifyd start >/dev/null 2>&1 || :;fi
+test "$dhcp_error" = 0 || { echo "请检查 DHCP 还原状态";exit 1; }
 touch restored
 sync
 echo '已还原管理入口和原厂联网。回退副本留在 /etc/glrouter-restore，请妥善保护。'
