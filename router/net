@@ -56,7 +56,12 @@ clear6(){
  fi
 }
 verify(){
- guard_ok && dns6_ok &&
+ guard_ok && verify_hooks
+}
+# status has just compared the live nft table under this same net lock.
+# Never carry a successful check across invocations.
+verify_hooks(){
+ dns6_ok &&
  snapshot >"$T/hooks.now" && cmp -s "$T/hooks.now" "$T/hooks.expected" &&
  ip rule | grep -q '^1056:.*0xcb56.*1056' &&
  ip route show table 1056 |grep -q '^local default dev lo' &&
@@ -89,7 +94,7 @@ case "${1:-}" in
  status)
   guard_ok || exit 1
   echo guard
-  if [ -f "$D/enabled" ] && [ ! -f "$D/pending" ] && verify && cmp -s "$T/active.nft" "$T/live.nft";then echo hooks;fi;;
+  if [ -f "$D/enabled" ] && [ ! -f "$D/pending" ] && verify_hooks && cmp -s "$T/active.nft" "$T/live.nft";then echo hooks;fi;;
  activate)
   verify || exit 1
   lua "$B/egress.lua" "$B/guard.nft" >"$T/active.nft"

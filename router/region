@@ -70,13 +70,27 @@ case "$1" in
  probe|check)
   if [ "$1" = probe ];then
    key=$2
-   sleep 5
+   # Reuse the existing TXT probe to warm DoH only after activation.
+   # Keep the exit check and any provider decision behind the boot delay.
+   sleep 2
+   if current;then
+    provider=$(jq -er '.dns.final' "$live")
+    observed=$(sample "$provider")
+    sleep 3
+    current || exit 1
+    exitcc=$(country)
+   else
+    sleep 3
+    current || exit 1
+    provider=$(jq -er '.dns.final' "$live")
+    exitcc=$(country);observed=$(sample "$provider")
+   fi
   else
    key=$(hash "$live")
+   current || exit 1
+   provider=$(jq -er '.dns.final' "$live")
+   exitcc=$(country);observed=$(sample "$provider")
   fi
-  current || exit 1
-  provider=$(jq -er '.dns.final' "$live")
-  exitcc=$(country);observed=$(sample "$provider")
   if [ "$1" = probe ] && { [ -z "$exitcc" ] || [ -z "$observed" ]; };then
    sleep 12;current || exit 1
    exitcc=$(country);observed=$(sample "$provider")

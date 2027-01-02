@@ -34,6 +34,7 @@ class Firewall:
         self.fail = ''
         self.events = []
         self.checks6 = 0
+        self.reads = 0
     def call(self, cmd, args):
         if cmd=='flock': return 0,''
         if cmd=='lua': return 0,guard.replace('# CARBON_EGRESS','# mock active')
@@ -44,7 +45,9 @@ class Firewall:
             elif args[0]=='delete':
                 self.guard=None
                 self.events.append('release')
-            elif 'list' in args: return int(self.guard is None),self.guard or ''
+            elif 'list' in args:
+                self.reads += 1
+                return int(self.guard is None),self.guard or ''
             else: raise ValueError(args)
             return 0,''
         if cmd=='ip':
@@ -165,7 +168,18 @@ with tempfile.TemporaryDirectory(dir=here) as tmp:
     run('ready')
     assert fw.events==['guard','restore4','restore6'] and fw.tables==ref
     run('activate')
+    count=fw.reads
     assert run('status')=='guard\nhooks'
+    assert fw.reads==count+1
+    live=fw.guard
+    fw.guard='drift'
+    assert run('status', False)==''
+    run('verify', False)
+    fw.guard=live
+    (root/'cfg/pending').touch()
+    assert run('status')=='guard'
+    (root/'cfg/pending').unlink()
+    print('PASS one nft snapshot per status, drift and pending rechecked')
     print('PASS disabled, ready, verify, idempotence, activate, status, br-lan LOCAL TCP/UDP only, dispatcher preserved',flush=True)
     (root/'bridge').unlink()
     run('verify',False)
